@@ -91,6 +91,12 @@ public partial class LightingView : System.Windows.Controls.UserControl
     private readonly System.Windows.Threading.DispatcherTimer liveTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private bool livePushInFlight, livePushPending, liveAckHintShown;
 
+    // On-screen effect preview: ~30 fps, and only while the tab is on screen,
+    // the window isn't minimised and the effect actually animates.
+    private readonly System.Windows.Threading.DispatcherTimer previewTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly System.Diagnostics.Stopwatch previewClock = System.Diagnostics.Stopwatch.StartNew();
+    private System.Windows.Window? hostWindow;
+
     // OEM A75 Ultra (19F5:FB3E): its own card, see Gen2UltraLighting.
     private bool isUltra;
     private bool previewUltra;
@@ -126,6 +132,15 @@ public partial class LightingView : System.Windows.Controls.UserControl
         SyncPickerVisualsFromActive();
         LiveToggle.IsChecked = settings.LightingLivePreview;
         liveTimer.Tick += OnLiveTimerTick;
+        previewTimer.Tick += (_, _) => PaintCanvas.RefreshAllTints();
+        IsVisibleChanged += (_, _) => RefreshPreview();
+        Loaded += (_, _) =>
+        {
+            if (hostWindow is not null) return;
+            hostWindow = System.Windows.Window.GetWindow(this);
+            if (hostWindow is not null) hostWindow.StateChanged += (_, _) => RefreshPreview();
+            RefreshPreview();
+        };
         BuildUltraControls();
 
         // Populate the effect dropdown from the catalog. One-shot per view.
@@ -224,6 +239,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         RefreshControlEnables();
         RefreshValueLabels();
         RefreshSelectionStatus();
+        RefreshPreview();
         ViewModel.StatusMessage = string.Empty;
     }
 
@@ -296,6 +312,11 @@ public partial class LightingView : System.Windows.Controls.UserControl
             case nameof(LightingViewModel.IsColourIndexEnabled):
             case nameof(LightingViewModel.ColourIndex):
                 RefreshColourPaletteVisuals();
+                RefreshPreview();
+                break;
+            case nameof(LightingViewModel.Brightness):
+            case nameof(LightingViewModel.Speed):
+                RefreshPreview();
                 break;
             case nameof(LightingViewModel.StatusMessage):
             case nameof(LightingViewModel.HasStatusMessage):
@@ -304,6 +325,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
             case nameof(LightingViewModel.Mode):
                 RefreshCustomCardVisibility();
                 RefreshControlEnables();
+                RefreshPreview();
                 break;
         }
     }
@@ -439,10 +461,13 @@ public partial class LightingView : System.Windows.Controls.UserControl
         UltraCard.Visibility = isUltra ? Visibility.Visible : Visibility.Collapsed;
         PresetCard.Visibility = isUltra ? Visibility.Collapsed : Visibility.Visible;
         CustomCard.Visibility = isUltra ? Visibility.Collapsed : Visibility.Visible;
+        if (CustomCardTitle is not null)
+            CustomCardTitle.Text = custom ? "Per-key colours" : "Live preview";
         if (CustomCardHint is not null)
             CustomCardHint.Text = custom
                 ? "Select keys, then pick a colour: they change as you edit."
-                : "Your saved key colours. Painting a key switches the effect to Custom.";
+                : "Preview of the effect (approximate). Painting a key switches to Custom.";
+        RefreshPreview();
         var headerButtons = isUltra ? Visibility.Collapsed : Visibility.Visible;
         SyncButton.Visibility = headerButtons;
         LightsOffButton.Visibility = headerButtons;
@@ -555,6 +580,30 @@ public partial class LightingView : System.Windows.Controls.UserControl
         }
         RefreshEffectHint();
         PersistToProfile();
+    }
+
+    // Preset effects: the keyboard on screen shows an approximate live
+    // preview. Custom: the painted colours.
+    private void RefreshPreview()
+    {
+        if (PaintCanvas is null) return;
+        bool preset = ViewModel.Mode != LightingProfile.ModeCustom && !isUltra;
+        if (!preset)
+        {
+            previewTimer.Stop();
+            if (PaintCanvas.IsPreviewing) PaintCanvas.SetPreview(null);
+            return;
+        }
+        byte mode = ViewModel.Mode;
+        int speed = ViewModel.Speed, brightness = ViewModel.Brightness;
+        var c = ColourIndexPalette[Math.Min((int)ViewModel.ColourIndex, ColourIndexPalette.Length - 1)];
+        int count = Math.Max(1, ResolveLayoutFlat().Count);
+        PaintCanvas.SetPreview((lk, x, y, row, order) => LightingEffectPreview.Color(
+            mode, x, y, row, lk.KeyIndex, order, count,
+            previewClock.Elapsed.TotalSeconds, speed, brightness, (c.R, c.G, c.B)));
+        bool onScreen = IsVisible && hostWindow?.WindowState != WindowState.Minimized;
+        if (onScreen && LightingEffectPreview.IsAnimated(mode)) previewTimer.Start();
+        else previewTimer.Stop();
     }
 
     private void RefreshEffectHint()
@@ -2038,6 +2087,15 @@ public partial class LightingView : System.Windows.Controls.UserControl
         RefreshCustomCardVisibility();
         RefreshValueLabels();
         RefreshEffectHint();
+        // "effect=N": show preset N instead of Custom.
+        var effArg = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("effect="));
+        if (effArg is not null && byte.TryParse(effArg[7..], out byte eff))
+        {
+            canvasVm.ClearSelection();
+            ViewModel.Mode = eff;
+            ViewModel.Speed = 5;
+            UpdatePresetRadioFromMode();
+        }
         if (ultra)
         {
             previewUltra = true;

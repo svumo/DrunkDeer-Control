@@ -111,9 +111,13 @@ public partial class LightingCanvas : UserControl
         if (layout is null) return;
 
         var flat = new List<LayoutKey>();
+        _positions.Clear();
+        var rawX = new Dictionary<string, (double X, int Row)>();
+        double maxX = 1;
         for (int rowIndex = 0; rowIndex < layout.Count; rowIndex++)
         {
             var row = layout[rowIndex];
+            double xu = 0; // running x in key units, for effect previews
             var rowPanel = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -127,6 +131,10 @@ public partial class LightingCanvas : UserControl
                 double leftMargin = i == 0 ? 0 : KeyGap;
                 if (lk.Column == "nav" && prevColumn != "nav")
                     leftMargin += NavGutter;
+                xu += leftMargin / UnitWidth;
+                rawX[lk.Code] = (xu + lk.Width / 2, rowIndex);
+                xu += lk.Width;
+                maxX = Math.Max(maxX, xu);
 
                 var cap = new KeyCap
                 {
@@ -149,8 +157,47 @@ public partial class LightingCanvas : UserControl
             RowsHost.Children.Add(rowPanel);
         }
         _flatLayout = flat;
+        int rows = Math.Max(1, layout.Count - 1);
+        foreach (var (code, (x, r)) in rawX)
+            _positions[code] = (x / maxX, (double)r / rows, r);
 
         RefreshAllTints();
+    }
+
+    // ---- Effect preview --------------------------------------------------
+
+    // Normalised key centres (0..1 across the board, 0..1 top to bottom) and
+    // row index, used to draw preset-effect previews.
+    private readonly Dictionary<string, (double X, double Y, int Row)> _positions = new();
+
+    public delegate (byte R, byte G, byte B) PreviewColor(LayoutKey key, double x, double y, int row, int order);
+
+    private PreviewColor? _preview;
+
+    // While set, the caps show this colour function instead of the painted
+    // colours (KeyColors is left untouched). Null goes back to the paint.
+    public void SetPreview(PreviewColor? preview)
+    {
+        _preview = preview;
+        RefreshAllTints();
+    }
+
+    public bool IsPreviewing => _preview is not null;
+
+    private void RenderPreview()
+    {
+        if (_preview is null) return;
+        int order = 0;
+        foreach (var lk in _flatLayout)
+        {
+            if (!_caps.TryGetValue(lk.Code, out var cap)) continue;
+            var (x, y, row) = _positions.TryGetValue(lk.Code, out var p) ? p : (0.5, 0.5, 0);
+            var (r, g, b) = _preview(lk, x, y, row, order++);
+            if (r < 8 && g < 8 && b < 8) { cap.PaintTint = null; continue; }
+            var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            cap.PaintTint = brush;
+        }
     }
 
     // Attaches the selection ViewModel. Must be called after SetLayout if
@@ -268,6 +315,7 @@ public partial class LightingCanvas : UserControl
 
     public void RefreshAllTints()
     {
+        if (_preview is not null) { RenderPreview(); return; }
         foreach (var lk in _flatLayout)
         {
             if (!_caps.TryGetValue(lk.Code, out var cap)) continue;

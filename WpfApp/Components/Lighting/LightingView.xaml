@@ -372,7 +372,8 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="Per-key colours"
+                                <TextBlock x:Name="CustomCardTitle"
+                                           Text="Per-key colours"
                                            FontFamily="{DynamicResource DdFontSans}"
                                            FontSize="{DynamicResource DdFsMd}"
                                            FontWeight="SemiBold"
