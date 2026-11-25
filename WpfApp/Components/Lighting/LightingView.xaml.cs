@@ -1627,6 +1627,11 @@ public partial class LightingView : System.Windows.Controls.UserControl
     private async void OnSyncClicked(object sender, RoutedEventArgs e)
     {
         if (!ConfirmWarningsInteractive()) return;
+        // Sync = save what's on screen now, then send it, whether Live is
+        // on or off. Drop any queued live push: this one sends everything.
+        liveTimer.Stop();
+        livePushPending = false;
+        SaveNow();
         ViewModel.StatusMessage = string.Empty;
         SyncButton.IsEnabled = false;
         bool wrote;
@@ -1636,14 +1641,14 @@ public partial class LightingView : System.Windows.Controls.UserControl
         if (wrote)
         {
             ViewModel.StatusMessage = ViewModel.Mode == LightingProfile.ModeCustom
-                ? $"On the keyboard: {CountPaintedKeys()} coloured key(s) at brightness {ViewModel.Brightness}/9."
-                : $"On the keyboard: {RgbEffectCatalog.FindByCode(ViewModel.Mode)?.DisplayName ?? "effect " + ViewModel.Mode}, brightness {ViewModel.Brightness}/9.";
+                ? $"Saved and on the keyboard: {CountPaintedKeys()} coloured key(s) at brightness {ViewModel.Brightness}/9."
+                : $"Saved and on the keyboard: {RgbEffectCatalog.FindByCode(ViewModel.Mode)?.DisplayName ?? "effect " + ViewModel.Mode}, brightness {ViewModel.Brightness}/9.";
         }
         else
         {
             ViewModel.StatusMessage = keyboardManager.IsConnected()
-                ? "Sync failed: the keyboard didn't take the write. Try again, or unplug and replug it."
-                : "No keyboard connected.";
+                ? "Saved, but the keyboard didn't take the write. Try again, or unplug and replug it."
+                : "Saved. No keyboard connected, so nothing was sent.";
         }
     }
 
@@ -1686,13 +1691,36 @@ public partial class LightingView : System.Windows.Controls.UserControl
 
     // Sends the current page state (effect or per-key colours) and marks it
     // synced on success. Shared by Sync and the live preview.
+    // One write at a time: Sync and a live push must never interleave their
+    // packets on the HID stream.
+    private readonly SemaphoreSlim pushLock = new(1, 1);
+
     private async Task<bool> PushCurrentAsync()
     {
-        bool wrote = ViewModel.Mode == LightingProfile.ModeCustom
-            ? await SyncCustomAsync()
-            : await WriteRgbPacketAsync(Packets.BuildLedModePacket(ViewModel.Snapshot()));
-        if (wrote) ViewModel.MarkSynced();
-        return wrote;
+        await pushLock.WaitAsync();
+        try
+        {
+            bool wrote = ViewModel.Mode == LightingProfile.ModeCustom
+                ? await SyncCustomAsync()
+                : await WriteRgbPacketAsync(Packets.BuildLedModePacket(ViewModel.Snapshot()));
+            if (wrote) ViewModel.MarkSynced();
+            return wrote;
+        }
+        finally { pushLock.Release(); }
+    }
+
+    // Writes the page state (effect settings + per-key colours) to the
+    // active profile file immediately instead of waiting for the debounce.
+    private void SaveNow()
+    {
+        if (activeProfile is null || profileManager is null) return;
+        var snap = ViewModel.Snapshot();
+        snap.KeyColors = ViewModel.Mode == LightingProfile.ModeCustom && PaintCanvas.KeyColors is { } painted
+            ? painted
+            : activeProfile.LightingProfile?.KeyColors ?? Array.Empty<byte>();
+        activeProfile.LightingProfile = snap;
+        profileManager.ScheduleSave(activeProfile);
+        profileManager.FlushPendingSaves();
     }
 
     // ---- Live preview ---------------------------------------------------
@@ -1702,7 +1730,14 @@ public partial class LightingView : System.Windows.Controls.UserControl
         if (suppressSliderWriteback) return;
         settings.LightingLivePreview = LiveToggle.IsChecked == true;
         settings.Save();
-        if (settings.LightingLivePreview && ViewModel.IsDirty) ScheduleLivePush();
+        if (!settings.LightingLivePreview)
+        {
+            // Turning Live off cancels anything still queued.
+            liveTimer.Stop();
+            livePushPending = false;
+            return;
+        }
+        if (ViewModel.IsDirty) ScheduleLivePush();
     }
 
     // Called after every user edit (see PersistToProfile / PersistKeyColors-
@@ -1728,6 +1763,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
     private async void OnLiveTimerTick(object? sender, EventArgs e)
     {
         liveTimer.Stop();
+        if (LiveToggle?.IsChecked != true) return;
         if (livePushInFlight) { livePushPending = true; return; }
         livePushInFlight = true;
         try
@@ -1735,7 +1771,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
             do
             {
                 livePushPending = false;
-                if (!ViewModel.IsDirty) break;
+                if (LiveToggle?.IsChecked != true || !ViewModel.IsDirty) break;
                 if (!await PushCurrentAsync())
                 {
                     ViewModel.StatusMessage = "Live preview couldn't reach the keyboard. Your changes are saved; press Sync to keyboard to try again.";
