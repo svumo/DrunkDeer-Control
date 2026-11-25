@@ -438,7 +438,11 @@ public partial class LightingView : System.Windows.Controls.UserControl
         // own card and none of the profile-based controls.
         UltraCard.Visibility = isUltra ? Visibility.Visible : Visibility.Collapsed;
         PresetCard.Visibility = isUltra ? Visibility.Collapsed : Visibility.Visible;
-        CustomCard.Visibility = !isUltra && custom ? Visibility.Visible : Visibility.Collapsed;
+        CustomCard.Visibility = isUltra ? Visibility.Collapsed : Visibility.Visible;
+        if (CustomCardHint is not null)
+            CustomCardHint.Text = custom
+                ? "Select keys, then pick a colour: they change as you edit."
+                : "Your saved key colours. Painting a key switches the effect to Custom.";
         var headerButtons = isUltra ? Visibility.Collapsed : Visibility.Visible;
         SyncButton.Visibility = headerButtons;
         LightsOffButton.Visibility = headerButtons;
@@ -558,7 +562,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         if (EffectHint is null) return;
         EffectHint.Text = ViewModel.Mode == LightingProfile.ModeCustom
             ? "Paint keys below. Brightness applies to all of them."
-            : customAvailable ? "Pick Custom to paint keys one by one." : "";
+            : customAvailable ? "Paint any key below to switch to Custom." : "";
     }
 
     // ---- Top sliders ----------------------------------------------------
@@ -948,8 +952,9 @@ public partial class LightingView : System.Windows.Controls.UserControl
     // Selection) don't call this, so selecting never repaints anything.
     private void ApplyLiveColor(bool force = false)
     {
-        if (ViewModel.Mode != LightingProfile.ModeCustom || isUltra) return;
+        if (isUltra) return;
         if (PaintCanvas.EyedropperMode || canvasVm.SelectedKeys.Count == 0) return;
+        if (!EnsureCustomForPaint()) return;
         if (!liveUndoPushed)
         {
             PushUndoSnapshot();
@@ -960,6 +965,32 @@ public partial class LightingView : System.Windows.Controls.UserControl
         pendingRecent = (activeR, activeG, activeB);
         PersistKeyColorsToProfile();
         RefreshSelectionStatus();
+    }
+
+    // The key editor is always on screen. Painting while a preset effect is
+    // selected switches the effect to Custom, since per-key colours only
+    // show in Custom. Returns false (with a message) where Custom isn't
+    // available.
+    private bool EnsureCustomForPaint()
+    {
+        if (ViewModel.Mode == LightingProfile.ModeCustom) return true;
+        if (!customAvailable)
+        {
+            ViewModel.StatusMessage = keyboardManager.IsConnected()
+                ? "Per-key colours aren't available on this keyboard yet."
+                : "Connect your keyboard to paint keys.";
+            return false;
+        }
+        ViewModel.Mode = LightingProfile.ModeCustom;
+        if (ViewModel.Brightness == 0) ViewModel.Brightness = settings.CustomRgbBrightnessScale;
+        suppressSliderWriteback = true;
+        try { BrightnessSlider.Value = ViewModel.Brightness; } finally { suppressSliderWriteback = false; }
+        UpdatePresetRadioFromMode();
+        RefreshValueLabels();
+        RefreshEffectHint();
+        PersistToProfile();
+        ViewModel.StatusMessage = "Switched the effect to Custom so your key colours show.";
+        return true;
     }
 
     // A new selection starts a new undo step; the colour used on the old one
@@ -981,6 +1012,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
             ViewModel.StatusMessage = "Nothing selected to clear.";
             return;
         }
+        if (!EnsureCustomForPaint()) return;
         PushUndoSnapshot();
         PaintCanvas.ClearKeys(canvasVm.SelectedKeys.ToArray());
         PersistKeyColorsToProfile();
@@ -989,6 +1021,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
 
     private void OnClearAllClicked(object sender, RoutedEventArgs e)
     {
+        if (!EnsureCustomForPaint()) return;
         PushUndoSnapshot();
         PaintCanvas.ClearAll();
         PersistKeyColorsToProfile();
@@ -1009,6 +1042,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
     private void OnQuickPresetClicked(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button b || b.Tag is not string tag) return;
+        if (!EnsureCustomForPaint()) return;
         PushUndoSnapshot();
         ApplyQuickPreset(tag);
         PersistKeyColorsToProfile();
@@ -1506,7 +1540,6 @@ public partial class LightingView : System.Windows.Controls.UserControl
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (ViewModel.Mode != LightingProfile.ModeCustom) return;
         bool ctrl = (KeyboardKey.Modifiers & ModifierKeys.Control) != 0;
         if (ctrl && e.Key == Key.Z)
         {

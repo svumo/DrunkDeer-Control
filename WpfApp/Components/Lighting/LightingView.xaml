@@ -377,7 +377,8 @@
                                            FontSize="{DynamicResource DdFsMd}"
                                            FontWeight="SemiBold"
                                            Foreground="{DynamicResource DdFg1}"/>
-                                <TextBlock Text="Select keys, then pick a colour: they change as you edit."
+                                <TextBlock x:Name="CustomCardHint"
+                                           Text="Select keys, then pick a colour: they change as you edit."
                                            Margin="0,2,0,0"
                                            FontFamily="{DynamicResource DdFontSans}"
                                            FontSize="{DynamicResource DdFsSm}"
