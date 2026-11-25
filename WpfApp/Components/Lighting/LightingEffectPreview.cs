@@ -12,14 +12,31 @@ public static class LightingEffectPreview
     // Static effects need one frame, not an animation.
     public static bool IsAnimated(byte code) => code is not (0 or 8);
 
+    // Firmware speed->period tables (ticks per animation step), indexed by the
+    // 0..9 speed byte. Extracted from the A75 Ultra firmware effect initialisers
+    // (Breath = FUN_00028974, Surf = FUN_00028464); higher speed = smaller
+    // period = faster.
+    private static readonly int[] BreathPeriod = { 18, 15, 12, 10, 8, 6, 5, 4, 3, 2 };
+    private static readonly int[] SurfPeriod   = { 20, 18, 16, 14, 12, 10, 8, 6, 4, 2 };
+
     public static (byte R, byte G, byte B) Color(
         byte code, double x, double y, int row, int keyIndex, int order, int count,
         double seconds, int speed, int brightness, (byte R, byte G, byte B) pick)
     {
         if (code == 0 || brightness <= 0) return (0, 0, 0);
-        // Cycles per second. Slower than the first pass, which ran far ahead of
-        // the keyboard: speed 1 ≈ 8 s per cycle, 5 ≈ 3.5 s, 9 ≈ 2.3 s.
-        double rate = 0.08 + 0.04 * Math.Clamp(speed, 1, 9);
+        // Speed -> period, read out of the A75 Ultra firmware (same effect
+        // engine as the A75 Pro). Each effect writes a "ticks per step" period
+        // from a speed table; higher speed = smaller period = faster. The
+        // mapping is inverse and non-linear (~9:1 across the slider), which the
+        // old linear guess got wrong. Breath (effect 4) and Surf (effect 3)
+        // tables are the firmware's exact values; other scrolls reuse Surf's.
+        // Absolute seconds-per-unit is calibrated (the firmware's LED tick rate
+        // isn't in the image), but the per-speed ratios are the real ones.
+        int sp = Math.Clamp(speed, 0, 9);
+        double period = (code == 4 ? BreathPeriod : SurfPeriod)[sp];
+        // cycles per second = 1 / (period * seconds-per-tick-unit)
+        double secPerUnit = code == 4 ? 0.42 : 0.16;
+        double rate = 1.0 / (period * secPerUnit);
         double p = seconds * rate;
         double cx = x - 0.5, cy = (y - 0.5) * 0.45; // board is ~2.2x wider than tall
         double d = Math.Sqrt(cx * cx + cy * cy) / 0.55; // 0 centre .. ~1 corners
