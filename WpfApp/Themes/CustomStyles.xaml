@@ -267,6 +267,46 @@
         </Setter>
     </Style>
 
+    <!-- ===== PRIMARY BUTTON =====
+         Same shape and height as DdOutlineBtn (36px, DdRadiusSm), filled with
+         the accent. One per header row: the main action. -->
+    <Style x:Key="DdPrimaryBtn" TargetType="Button" BasedOn="{StaticResource DdOutlineBtn}">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource DdFg1}"/>
+        <Setter Property="Background" Value="{StaticResource DdAccent}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource DdAccent}"/>
+        <Setter Property="Padding" Value="14,8"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource DdRadiusSm}"
+                            Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          RecognizesAccessKey="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource DdAccentHi}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource DdAccentHi}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource DdFg1}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ===== CHIP TOGGLE =====
          Compact rectangular toggle matching the "Sync now" / "Open log folder"
          button shape — slight rounded corners, not full ovals. Purple when on,

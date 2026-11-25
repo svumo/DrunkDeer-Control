@@ -64,62 +64,66 @@
                            Foreground="{DynamicResource DdFg1}"/>
             </StackPanel>
 
-            <Border Grid.Column="1"
-                    x:Name="UnsyncedChip"
-                    Background="{DynamicResource DdAccentSoft}"
-                    BorderBrush="{DynamicResource DdAccent}" BorderThickness="1"
-                    CornerRadius="{DynamicResource DdRadiusPill}"
-                    Padding="10,4"
-                    Margin="0,0,10,0"
-                    VerticalAlignment="Center"
-                    Visibility="Collapsed"
-                    ToolTip="Your changes are saved in this profile but not on the keyboard yet. Click Sync to keyboard."
-                    AutomationProperties.Name="Unsynced changes, click Sync to keyboard">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="8" Height="8" Fill="{DynamicResource DdAccentHi}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock Text="Not on keyboard yet"
-                               FontFamily="{DynamicResource DdFontSans}"
-                               FontSize="{DynamicResource DdFsSm}"
-                               FontWeight="Medium"
-                               Foreground="{DynamicResource DdFg1}"
-                               VerticalAlignment="Center"/>
-                </StackPanel>
-            </Border>
+            <!-- Status, not a control: dot + muted text, no box. -->
+            <StackPanel Grid.Column="1"
+                        x:Name="UnsyncedChip"
+                        Orientation="Horizontal"
+                        Margin="0,0,16,0"
+                        VerticalAlignment="Center"
+                        Visibility="Collapsed"
+                        Background="Transparent"
+                        ToolTip="Your changes are saved in this profile but not on the keyboard yet. Click Sync to keyboard."
+                        AutomationProperties.Name="Unsynced changes, click Sync to keyboard">
+                <Ellipse Width="6" Height="6" Fill="{DynamicResource DdAccentHi}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBlock Text="Not on keyboard yet"
+                           FontFamily="{DynamicResource DdFontSans}"
+                           FontSize="{DynamicResource DdFsSm}"
+                           Foreground="{DynamicResource DdFg3}"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
 
             <ToggleButton Grid.Column="2"
                           x:Name="LiveToggle"
                           Style="{DynamicResource DdChipToggle}"
-                          Margin="0,0,10,0"
+                          FontSize="{DynamicResource DdFsBase}"
+                          Padding="12,8"
+                          MinHeight="36"
+                          Margin="0,0,8,0"
                           VerticalAlignment="Center"
                           Checked="OnLiveToggleChanged"
                           Unchecked="OnLiveToggleChanged"
                           ToolTip="When on, the keyboard updates a moment after each change. Sync to keyboard still sends everything at once."
                           AutomationProperties.Name="Live preview on keyboard">
                 <StackPanel Orientation="Horizontal">
-                    <materialDesign:PackIcon Kind="LightningBolt" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <materialDesign:PackIcon Kind="LightningBolt" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBlock Text="Live" VerticalAlignment="Center"/>
                 </StackPanel>
             </ToggleButton>
 
             <Button Grid.Column="3"
                     x:Name="LightsOffButton"
-                    Content="Lights off"
-                    Style="{DynamicResource GlassSubtleBtn}"
-                    Margin="0,0,10,0"
+                    Style="{DynamicResource DdOutlineBtn}"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
                     Click="OnLightsOffClicked"
                     ToolTip="Turn the keyboard's lights off now without changing the saved profile."
-                    AutomationProperties.Name="Turn lights off on keyboard, profile unchanged"/>
+                    AutomationProperties.Name="Turn lights off on keyboard, profile unchanged">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="LightbulbOffOutline" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Text="Lights off" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
 
             <Button Grid.Column="4"
                     x:Name="SyncButton"
-                    Style="{DynamicResource GlassPillBtn}"
-                    Padding="18,8"
+                    Style="{DynamicResource DdPrimaryBtn}"
+                    VerticalAlignment="Center"
                     Click="OnSyncClicked"
-                    ToolTip="Send this profile's lighting to the keyboard."
+                    ToolTip="Save and send this profile's lighting to the keyboard."
                     AutomationProperties.Name="Sync lighting to keyboard">
                 <StackPanel Orientation="Horizontal">
-                    <materialDesign:PackIcon Kind="KeyboardSettingsOutline" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBlock x:Name="SyncButtonText" Text="Sync to keyboard" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <materialDesign:PackIcon Kind="KeyboardSettingsOutline" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="SyncButtonText" Text="Sync to keyboard" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
         </Grid>

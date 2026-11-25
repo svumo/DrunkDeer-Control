@@ -333,7 +333,10 @@ public partial class LightingView : System.Windows.Controls.UserControl
     private void RefreshDirtyDot()
     {
         if (UnsyncedChip is null) return;
-        UnsyncedChip.Visibility = ViewModel.IsDirty && !isUltra ? Visibility.Visible : Visibility.Collapsed;
+        // With Live on, edits reach the keyboard within ~200 ms, so the hint
+        // would only flash. Show it when Live is off.
+        bool live = LiveToggle?.IsChecked == true;
+        UnsyncedChip.Visibility = ViewModel.IsDirty && !isUltra && !live ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RefreshControlEnables()
@@ -1730,6 +1733,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         if (suppressSliderWriteback) return;
         settings.LightingLivePreview = LiveToggle.IsChecked == true;
         settings.Save();
+        RefreshDirtyDot();
         if (!settings.LightingLivePreview)
         {
             // Turning Live off cancels anything still queued.
