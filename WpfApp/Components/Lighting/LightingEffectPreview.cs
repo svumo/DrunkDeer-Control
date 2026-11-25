@@ -7,7 +7,7 @@ namespace WpfApp.Components.Lighting;
 public static class LightingEffectPreview
 {
     // Effects that are rainbow by nature and ignore the colour pick.
-    private static bool IsRainbow(byte code) => code is 1 or 2 or 6 or 11;
+    private static bool IsRainbow(byte code) => code is 1 or 2 or 3 or 6 or 11;
 
     // Static effects need one frame, not an animation.
     public static bool IsAnimated(byte code) => code is not (0 or 8);
@@ -17,7 +17,9 @@ public static class LightingEffectPreview
         double seconds, int speed, int brightness, (byte R, byte G, byte B) pick)
     {
         if (code == 0 || brightness <= 0) return (0, 0, 0);
-        double rate = 0.15 + 0.12 * Math.Clamp(speed, 1, 9); // cycles per second
+        // Cycles per second. Slower than the first pass, which ran far ahead of
+        // the keyboard: speed 1 ≈ 8 s per cycle, 5 ≈ 3.5 s, 9 ≈ 2.3 s.
+        double rate = 0.08 + 0.04 * Math.Clamp(speed, 1, 9);
         double p = seconds * rate;
         double cx = x - 0.5, cy = (y - 0.5) * 0.45; // board is ~2.2x wider than tall
         double d = Math.Sqrt(cx * cx + cy * cy) / 0.55; // 0 centre .. ~1 corners
@@ -30,15 +32,18 @@ public static class LightingEffectPreview
             case 1: // Rotate Marquee
                 hue = Frac(Math.Atan2(cy, cx) / (2 * Math.PI) + p);
                 break;
-            case 2: // Wave Spectrum
+            case 2: // Wave Spectrum: a diagonal rainbow wave
+                hue = Frac((x + y * 0.5) * 0.8 - p);
+                break;
+            case 3: // Surf to the right: the rainbow scrolls left to right
                 hue = Frac(x - p);
                 break;
-            case 3: // Surf to the right
-                v = Band(x, Frac(p) * 1.4 - 0.2, 0.18);
+            case 4: // Breath: fades fully out and back, easing at both ends
+            {
+                double s = Math.Sin(Math.PI * Frac(p));
+                v = s * s;
                 break;
-            case 4: // Breath
-                v = 0.5 - 0.5 * Math.Cos(2 * Math.PI * p);
-                break;
+            }
             case 5: // Center Surfing
                 v = Band(Math.Abs(cx) * 2, Frac(p) * 1.3 - 0.15, 0.2);
                 break;
