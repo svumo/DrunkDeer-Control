@@ -460,13 +460,10 @@ public partial class LightingView : System.Windows.Controls.UserControl
         // own card and none of the profile-based controls.
         UltraCard.Visibility = isUltra ? Visibility.Visible : Visibility.Collapsed;
         PresetCard.Visibility = isUltra ? Visibility.Collapsed : Visibility.Visible;
-        CustomCard.Visibility = isUltra ? Visibility.Collapsed : Visibility.Visible;
-        if (CustomCardTitle is not null)
-            CustomCardTitle.Text = custom ? "Per-key colours" : "Live preview";
-        if (CustomCardHint is not null)
-            CustomCardHint.Text = custom
-                ? "Select keys, then pick a colour: they change as you edit."
-                : "Preview of the effect (approximate). Painting a key switches to Custom.";
+        // The on-screen keyboard is only shown for Custom (per-key colours).
+        // Preset effects run on the keyboard itself; the approximate on-screen
+        // preview was unreliable, so presets show just their controls.
+        CustomCard.Visibility = custom && !isUltra ? Visibility.Visible : Visibility.Collapsed;
         RefreshPreview();
         var headerButtons = isUltra ? Visibility.Collapsed : Visibility.Visible;
         SyncButton.Visibility = headerButtons;
@@ -582,28 +579,14 @@ public partial class LightingView : System.Windows.Controls.UserControl
         PersistToProfile();
     }
 
-    // Preset effects: the keyboard on screen shows an approximate live
-    // preview. Custom: the painted colours.
+    // The key canvas is only shown for Custom (see RefreshCustomCardVisibility),
+    // so preset effects are no longer previewed on screen. Make sure no
+    // preview is left drawing over the painted colours.
     private void RefreshPreview()
     {
         if (PaintCanvas is null) return;
-        bool preset = ViewModel.Mode != LightingProfile.ModeCustom && !isUltra;
-        if (!preset)
-        {
-            previewTimer.Stop();
-            if (PaintCanvas.IsPreviewing) PaintCanvas.SetPreview(null);
-            return;
-        }
-        byte mode = ViewModel.Mode;
-        int speed = ViewModel.Speed, brightness = ViewModel.Brightness;
-        var c = ColourIndexPalette[Math.Min((int)ViewModel.ColourIndex, ColourIndexPalette.Length - 1)];
-        int count = Math.Max(1, ResolveLayoutFlat().Count);
-        PaintCanvas.SetPreview((lk, x, y, row, order) => LightingEffectPreview.Color(
-            mode, x, y, row, lk.KeyIndex, order, count,
-            previewClock.Elapsed.TotalSeconds, speed, brightness, (c.R, c.G, c.B)));
-        bool onScreen = IsVisible && hostWindow?.WindowState != WindowState.Minimized;
-        if (onScreen && LightingEffectPreview.IsAnimated(mode)) previewTimer.Start();
-        else previewTimer.Stop();
+        previewTimer.Stop();
+        if (PaintCanvas.IsPreviewing) PaintCanvas.SetPreview(null);
     }
 
     private void RefreshEffectHint()
