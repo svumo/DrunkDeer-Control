@@ -143,46 +143,61 @@ public static class Gen2UltraSettings
             return new(false, check is null ? null : Decode(check), "The keyboard didn't confirm the change. If it reconnects, check the setting again; otherwise please send ultra-learn.log.");
         }
 
-        // 1) Narrow: just bytes 0x04..0x07, committed with is_last.
-        Send(stream, PacketsGen2.BuildWriteFuncBlockChunk(after.AsSpan(4, 4), 0x0004, isLast: true), "narrow");
+        var r = WriteChecked(stream, before, after, 0x04, 4, "SETTINGS");
+        return r.Ok
+            ? new(true, Decode(r.Now!), "Saved to the keyboard.")
+            : new(false, r.Now is null ? null : Decode(r.Now), FailMessage(r.Restored));
+    }
+
+    internal static string FailMessage(bool restored) => restored
+        ? "The keyboard didn't accept the change, so it was left as it was. Please send ultra-learn.log."
+        : "The keyboard didn't accept the change and couldn't be confirmed afterwards. Please check it on the official site and send ultra-learn.log.";
+
+    internal sealed record CheckedWrite(bool Ok, byte[]? Now, bool Restored);
+
+    // Read-modify-write of the 64-byte FuncBlock with a readback after every
+    // attempt:
+    //   1) narrow: only bytes [start, start+len), committed with is_last;
+    //   2) full block: 56 + 8 bytes, the second chunk commits (the layout the
+    //      other gen-2 boards use for their FuncBlock window);
+    //   3) neither stuck: put back exactly what was there.
+    // Shared by the Settings switches and Gen2UltraLighting.
+    internal static CheckedWrite WriteChecked(HidStream stream, byte[] before, byte[] after, int start, int len, string tag)
+    {
+        Send(stream, PacketsGen2.BuildWriteFuncBlockChunk(after.AsSpan(start, len), (ushort)start, isLast: true), "narrow", tag);
         var now = Read(stream);
         if (now is not null && now.AsSpan().SequenceEqual(after))
-            return Done(now, "narrow");
+            return Done(now, "narrow", tag);
 
-        // 2) Full block: 56 + 8 bytes, the second chunk commits (the layout the
-        //    other gen-2 boards use for their FuncBlock window).
-        Send(stream, PacketsGen2.BuildWriteFuncBlockChunk(after.AsSpan(0, 56), 0x0000, isLast: false), "full 1/2");
-        Send(stream, PacketsGen2.BuildWriteFuncBlockChunk(after.AsSpan(56, 8), 0x0038, isLast: true), "full 2/2");
+        Send(stream, PacketsGen2.BuildWriteFuncBlockChunk(after.AsSpan(0, 56), 0x0000, isLast: false), "full 1/2", tag);
+        Send(stream, PacketsGen2.BuildWriteFuncBlockChunk(after.AsSpan(56, 8), 0x0038, isLast: true), "full 2/2", tag);
         now = Read(stream);
         if (now is not null && now.AsSpan().SequenceEqual(after))
-            return Done(now, "full");
+            return Done(now, "full", tag);
 
-        // 3) Neither stuck: put back exactly what was there.
-        Gen2KeyTriggerSync.Learn($"SETTINGS: not confirmed (readback {(now is null ? "failed" : now.PacketToString())}); restoring original");
+        Gen2KeyTriggerSync.Learn($"{tag}: not confirmed (readback {(now is null ? "failed" : now.PacketToString())}); restoring original");
         if (now is not null && !now.AsSpan().SequenceEqual(before))
         {
-            Send(stream, PacketsGen2.BuildWriteFuncBlockChunk(before.AsSpan(0, 56), 0x0000, isLast: false), "restore 1/2");
-            Send(stream, PacketsGen2.BuildWriteFuncBlockChunk(before.AsSpan(56, 8), 0x0038, isLast: true), "restore 2/2");
+            Send(stream, PacketsGen2.BuildWriteFuncBlockChunk(before.AsSpan(0, 56), 0x0000, isLast: false), "restore 1/2", tag);
+            Send(stream, PacketsGen2.BuildWriteFuncBlockChunk(before.AsSpan(56, 8), 0x0038, isLast: true), "restore 2/2", tag);
             now = Read(stream);
         }
         bool restored = now is not null && now.AsSpan().SequenceEqual(before);
-        Gen2KeyTriggerSync.Learn($"SETTINGS: restore {(restored ? "ok" : "NOT confirmed")}");
-        return new(false, now is null ? null : Decode(now),
-            restored ? "The keyboard didn't accept the change, so it was left as it was. Please send ultra-learn.log."
-                     : "The keyboard didn't accept the change and couldn't be confirmed afterwards. Please check it on the official site and send ultra-learn.log.");
+        Gen2KeyTriggerSync.Learn($"{tag}: restore {(restored ? "ok" : "NOT confirmed")}");
+        return new(false, now, restored);
     }
 
-    private static WriteResult Done(byte[] now, string how)
+    private static CheckedWrite Done(byte[] now, string how, string tag)
     {
-        Gen2KeyTriggerSync.Learn($"SETTINGS: confirmed ({how} write)");
-        return new(true, Decode(now), "Saved to the keyboard.");
+        Gen2KeyTriggerSync.Learn($"{tag}: confirmed ({how} write)");
+        return new(true, now, false);
     }
 
-    private static void Send(HidStream stream, byte[] packet, string what)
+    private static void Send(HidStream stream, byte[] packet, string what, string tag)
     {
         var ack = stream.WritePacket(packet);
         bool acked = PacketsGen2.IsExtendedGatewayResponse(ack, PacketsGen2.SUB_WRITE_FUNC_BLOCK);
-        Gen2KeyTriggerSync.Learn($"SETTINGS: {what} write ack={(acked ? "yes" : ack.Length == 0 ? "none" : ack.PacketToString())}");
+        Gen2KeyTriggerSync.Learn($"{tag}: {what} write ack={(acked ? "yes" : ack.Length == 0 ? "none" : ack.PacketToString())}");
         Thread.Sleep(acked ? 10 : 50);
     }
 }

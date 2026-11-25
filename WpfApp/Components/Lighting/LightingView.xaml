@@ -8,6 +8,36 @@
              mc:Ignorable="d"
              d:DesignWidth="980" d:DesignHeight="800"
              Focusable="True">
+    <UserControl.Resources>
+        <Style x:Key="DdLightingLabel" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{DynamicResource DdFontSans}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DdFsXs}"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Foreground" Value="{DynamicResource DdFg3}"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="DdLightingRowLabel" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{DynamicResource DdFontSans}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DdFsMd}"/>
+            <Setter Property="Foreground" Value="{DynamicResource DdFg2}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="DdLightingValue" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{DynamicResource DdFontMono}"/>
+            <Setter Property="FontSize" Value="{DynamicResource DdFsMd}"/>
+            <Setter Property="Foreground" Value="{DynamicResource DdFg1}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+        </Style>
+        <Style x:Key="DdLightingPanel" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource DdSurface1}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource DdBorderThin}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource DdRadiusMd}"/>
+            <Setter Property="Padding" Value="16,14"/>
+        </Style>
+    </UserControl.Resources>
+
     <Grid Background="{DynamicResource DdBgBase}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -15,70 +45,83 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Header: title + Unsynced chip + Lights-off + Sync. -->
+        <!-- Header: title, Unsynced chip, Live toggle, Lights off, Sync. -->
         <Grid Grid.Row="0" Margin="20,16,20,4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="RGB LIGHTING"
-                           FontFamily="{DynamicResource DdFontSans}"
-                           FontSize="10"
-                           FontWeight="Medium"
-                           Foreground="{DynamicResource DdFg3}"
-                           Margin="0,0,0,4"/>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock Text="RGB LIGHTING" Style="{StaticResource DdLightingLabel}" Margin="0,0,0,4"/>
                 <TextBlock x:Name="HeaderTitle"
-                           Text="Preset modes"
+                           Text="Preset effects"
                            FontFamily="{DynamicResource DdFontSans}"
-                           FontSize="20"
+                           FontSize="{DynamicResource DdFsXl}"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource DdFg1}"/>
             </StackPanel>
 
             <Border Grid.Column="1"
                     x:Name="UnsyncedChip"
-                    Background="Transparent"
+                    Background="{DynamicResource DdAccentSoft}"
                     BorderBrush="{DynamicResource DdAccent}" BorderThickness="1"
-                    CornerRadius="10"
+                    CornerRadius="{DynamicResource DdRadiusPill}"
                     Padding="10,4"
                     Margin="0,0,10,0"
                     VerticalAlignment="Center"
                     Visibility="Collapsed"
-                    ToolTip="Your edits haven't been pushed to the keyboard yet. Click Sync."
-                    AutomationProperties.Name="Unsynced changes — click Sync to push to keyboard">
+                    ToolTip="Your changes are saved in this profile but not on the keyboard yet. Click Sync to keyboard."
+                    AutomationProperties.Name="Unsynced changes, click Sync to keyboard">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="8" Height="8"
-                             Fill="{DynamicResource DdAccent}"
-                             VerticalAlignment="Center"
-                             Margin="0,0,6,0"/>
-                    <TextBlock Text="Unsynced"
+                    <Ellipse Width="8" Height="8" Fill="{DynamicResource DdAccentHi}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Text="Not on keyboard yet"
                                FontFamily="{DynamicResource DdFontSans}"
-                               FontSize="11"
+                               FontSize="{DynamicResource DdFsSm}"
                                FontWeight="Medium"
-                               Foreground="{DynamicResource DdAccent}"
+                               Foreground="{DynamicResource DdFg1}"
                                VerticalAlignment="Center"/>
                 </StackPanel>
             </Border>
 
-            <Button Grid.Column="2"
-                    x:Name="LightsOffButton"
-                    Content="Lights off"
-                    Style="{DynamicResource GlassPillBtn}"
-                    Margin="0,0,10,0"
-                    Click="OnLightsOffClicked"
-                    ToolTip="Send Mode=Off to the keyboard without changing the saved profile."
-                    AutomationProperties.Name="Send Lights off to keyboard (does not modify saved profile)"/>
+            <ToggleButton Grid.Column="2"
+                          x:Name="LiveToggle"
+                          Style="{DynamicResource DdChipToggle}"
+                          Margin="0,0,10,0"
+                          VerticalAlignment="Center"
+                          Checked="OnLiveToggleChanged"
+                          Unchecked="OnLiveToggleChanged"
+                          ToolTip="When on, the keyboard updates a moment after each change. Sync to keyboard still sends everything at once."
+                          AutomationProperties.Name="Live preview on keyboard">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="LightningBolt" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBlock Text="Live" VerticalAlignment="Center"/>
+                </StackPanel>
+            </ToggleButton>
 
             <Button Grid.Column="3"
+                    x:Name="LightsOffButton"
+                    Content="Lights off"
+                    Style="{DynamicResource GlassSubtleBtn}"
+                    Margin="0,0,10,0"
+                    Click="OnLightsOffClicked"
+                    ToolTip="Turn the keyboard's lights off now without changing the saved profile."
+                    AutomationProperties.Name="Turn lights off on keyboard, profile unchanged"/>
+
+            <Button Grid.Column="4"
                     x:Name="SyncButton"
-                    Content="Sync"
                     Style="{DynamicResource GlassPillBtn}"
+                    Padding="18,8"
                     Click="OnSyncClicked"
-                    ToolTip="Push this profile's lighting settings to the keyboard."
-                    AutomationProperties.Name="Sync lighting to keyboard"/>
+                    ToolTip="Send this profile's lighting to the keyboard."
+                    AutomationProperties.Name="Sync lighting to keyboard">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="KeyboardSettingsOutline" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock x:Name="SyncButtonText" Text="Sync to keyboard" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Button>
         </Grid>
 
         <Border Grid.Row="1"
@@ -91,49 +134,30 @@
                 Visibility="Collapsed">
             <TextBlock x:Name="StatusBannerText"
                        FontFamily="{DynamicResource DdFontSans}"
-                       FontSize="12"
+                       FontSize="{DynamicResource DdFsBase}"
+                       TextWrapping="Wrap"
                        Foreground="{DynamicResource DdFg2}"/>
         </Border>
 
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="20,4,20,20">
 
-                <!-- ====================================================== -->
-                <!-- Card 1: Preset selector + brightness/speed             -->
-                <!-- ====================================================== -->
-                <Border Padding="24,20"
+                <!-- Card 1: effect, brightness, speed, preset colour. -->
+                <Border x:Name="PresetCard"
+                        Padding="24,20"
                         Background="{DynamicResource DdSurface2}"
                         BorderBrush="{DynamicResource DdBorderThin}" BorderThickness="1"
                         CornerRadius="{DynamicResource DdRadiusMd}"
                         Margin="0,0,0,16">
                     <StackPanel>
-
-                        <!-- Effect row — dropdown sourced from the gen-1
-                             RGB effect catalog (Driver/RgbEffectCatalog.cs).
-                             19 entries: Off + 18 presets. Custom (per-key
-                             painter) sits alongside as its own toggle since
-                             it uses a different packet shape (mode 0x13). -->
-                        <TextBlock Text="Effect"
-                                   FontFamily="{DynamicResource DdFontSans}"
-                                   FontSize="11"
-                                   FontWeight="Medium"
-                                   Foreground="{DynamicResource DdFg3}"
-                                   Margin="0,0,0,8"/>
-
-                        <!-- Effect dropdown on its own row. A fixed-width Grid
-                             column guarantees the box width (an explicit Width
-                             inside a horizontal StackPanel was being collapsed
-                             to content, clipping the selected name to its first
-                             letter). The right column is empty breathing room. -->
-                        <Grid Margin="0,0,0,16">
+                        <TextBlock Text="Effect" Style="{DynamicResource DdLightingLabel}"/>
+                        <Grid Margin="0,0,0,18">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="360"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <!-- Design-system dropdown (glass popup, rounded rows,
-                                 accent selection). The earlier one-letter header
-                                 came from RgbEffectCatalog.Entry having no
-                                 ToString; it now returns DisplayName. -->
+                            <!-- Off, Custom (per-key colours) and the presets in one list,
+                                 so the box always names what the profile uses. -->
                             <ComboBox x:Name="EffectDropdown" Grid.Column="0"
                                       Style="{StaticResource DdComboBoxStyle}"
                                       Width="360"
@@ -142,38 +166,17 @@
                                       Background="{DynamicResource DdSurface2}"
                                       BorderBrush="{DynamicResource DdBorderMed}"
                                       FontSize="{DynamicResource DdFsMd}"
-                                      MaxDropDownHeight="320"
+                                      MaxDropDownHeight="360"
                                       SelectionChanged="OnEffectDropdownChanged"
-                                      AutomationProperties.Name="RGB effect"/>
-                        </Grid>
-
-                        <!-- Per-key custom painting — its own mode, not a preset.
-                             On its own row beneath the preset picker so the two
-                             choices ("pick a preset" vs "paint per-key") read as
-                             distinct rather than crowding the dropdown. -->
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,20" VerticalAlignment="Center">
-                            <ToggleButton x:Name="PresetCustom"
-                                          Style="{DynamicResource DdToggleChipStyle}"
-                                          IsEnabled="False"
-                                          Checked="OnPresetCustomChecked"
-                                          Unchecked="OnPresetCustomUnchecked"
-                                          ToolTip="Custom per-key painting (unverified on hardware — confirm via first-sync modal)"
-                                          AutomationProperties.Name="Custom per-key painting toggle">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="Brush"
-                                                             Width="14" Height="14"
-                                                             VerticalAlignment="Center"
-                                                             Margin="0,0,6,0"/>
-                                    <TextBlock Text="Custom" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </ToggleButton>
-                            <TextBlock Text="Switch to per-key painting"
-                                       FontFamily="{DynamicResource DdFontSans}"
-                                       FontSize="11"
-                                       Foreground="{DynamicResource DdFg3}"
+                                      AutomationProperties.Name="Lighting effect"/>
+                            <TextBlock Grid.Column="1" x:Name="EffectHint"
+                                       Margin="16,0,0,0"
                                        VerticalAlignment="Center"
-                                       Margin="12,0,0,0"/>
-                        </StackPanel>
+                                       TextWrapping="Wrap"
+                                       FontFamily="{DynamicResource DdFontSans}"
+                                       FontSize="{DynamicResource DdFsSm}"
+                                       Foreground="{DynamicResource DdFg3}"/>
+                        </Grid>
 
                         <Grid Margin="0,0,0,18">
                             <Grid.ColumnDefinitions>
@@ -181,13 +184,7 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="48"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0"
-                                       x:Name="BrightnessLabel"
-                                       Text="Brightness"
-                                       FontFamily="{DynamicResource DdFontSans}"
-                                       FontSize="13"
-                                       Foreground="{DynamicResource DdFg2}"
-                                       VerticalAlignment="Center"/>
+                            <TextBlock x:Name="BrightnessLabel" Text="Brightness" Style="{StaticResource DdLightingRowLabel}"/>
                             <Slider Grid.Column="1"
                                     x:Name="BrightnessSlider"
                                     Minimum="0" Maximum="9"
@@ -197,29 +194,16 @@
                                     IsSnapToTickEnabled="True"
                                     AutomationProperties.Name="Lighting brightness, 0 to 9"
                                     ValueChanged="BrightnessSlider_ValueChanged"/>
-                            <TextBlock Grid.Column="2"
-                                       x:Name="BrightnessValueText"
-                                       FontFamily="{DynamicResource DdFontMono}"
-                                       FontSize="14"
-                                       Foreground="{DynamicResource DdFg1}"
-                                       VerticalAlignment="Center"
-                                       HorizontalAlignment="Right"
-                                       Text="0 / 9"/>
+                            <TextBlock Grid.Column="2" x:Name="BrightnessValueText" Text="0 / 9" Style="{StaticResource DdLightingValue}"/>
                         </Grid>
 
-                        <Grid Margin="0,0,0,4">
+                        <Grid x:Name="SpeedRow" Margin="0,0,0,4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="120"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="48"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0"
-                                       x:Name="SpeedLabel"
-                                       Text="Speed"
-                                       FontFamily="{DynamicResource DdFontSans}"
-                                       FontSize="13"
-                                       Foreground="{DynamicResource DdFg2}"
-                                       VerticalAlignment="Center"/>
+                            <TextBlock x:Name="SpeedLabel" Text="Speed" Style="{StaticResource DdLightingRowLabel}"/>
                             <Slider Grid.Column="1"
                                     x:Name="SpeedSlider"
                                     Minimum="1" Maximum="9"
@@ -229,40 +213,150 @@
                                     IsSnapToTickEnabled="True"
                                     AutomationProperties.Name="Lighting animation speed, 1 to 9"
                                     ValueChanged="SpeedSlider_ValueChanged"/>
-                            <TextBlock Grid.Column="2"
-                                       x:Name="SpeedValueText"
-                                       FontFamily="{DynamicResource DdFontMono}"
-                                       FontSize="14"
-                                       Foreground="{DynamicResource DdFg1}"
-                                       VerticalAlignment="Center"
-                                       HorizontalAlignment="Right"
-                                       Text="5 / 9"/>
+                            <TextBlock Grid.Column="2" x:Name="SpeedValueText" Text="5 / 9" Style="{StaticResource DdLightingValue}"/>
                         </Grid>
 
-                        <!-- Preset colour (m_default_rgbs index 0..6). Only
-                             shown for effects that take a colour. -->
+                        <!-- Preset colour (m_default_rgbs index 0..6), only for effects that take one. -->
                         <Grid x:Name="ColourPaletteRow" Margin="0,12,0,4" Visibility="Collapsed">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="120"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0"
-                                       Text="Colour"
-                                       FontFamily="{DynamicResource DdFontSans}"
-                                       FontSize="{DynamicResource DdFsMd}"
-                                       Foreground="{DynamicResource DdFg2}"
-                                       VerticalAlignment="Center"/>
-                            <StackPanel Grid.Column="1"
-                                        x:Name="ColourSwatchHost"
-                                        Orientation="Horizontal"
-                                        AutomationProperties.Name="Effect colour"/>
+                            <TextBlock Text="Colour" Style="{StaticResource DdLightingRowLabel}"/>
+                            <StackPanel Grid.Column="1" x:Name="ColourSwatchHost" Orientation="Horizontal" AutomationProperties.Name="Effect colour"/>
                         </Grid>
                     </StackPanel>
                 </Border>
 
-                <!-- ====================================================== -->
-                <!-- Card 2: Custom paint (visible only when Mode=Custom)   -->
-                <!-- ====================================================== -->
+                <!-- A75 Ultra (OEM, 19F5:FB3E): preset lighting lives in the keyboard's
+                     settings block. Test feature: read back after every write. -->
+                <Border x:Name="UltraCard"
+                        Padding="24,20"
+                        Background="{DynamicResource DdSurface2}"
+                        BorderBrush="{DynamicResource DdBorderThin}" BorderThickness="1"
+                        CornerRadius="{DynamicResource DdRadiusMd}"
+                        Margin="0,0,0,16"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <Border Margin="0,0,0,16" Padding="12,10"
+                                Background="{DynamicResource DdInfoSoft}"
+                                BorderBrush="{DynamicResource DdInfo}" BorderThickness="1"
+                                CornerRadius="{DynamicResource DdRadiusSm}">
+                            <TextBlock TextWrapping="Wrap"
+                                       FontFamily="{DynamicResource DdFontSans}"
+                                       FontSize="{DynamicResource DdFsSm}"
+                                       Foreground="{DynamicResource DdFg1}"
+                                       Text="Test feature for the A75 Ultra. Each change is read back from the keyboard and undone if it doesn't stick. The effect names come from another project and haven't been checked on an Ultra yet: if an effect looks different from its name, tell us which. Per-key colours still have to be painted on the official site."/>
+                        </Border>
+
+                        <TextBlock Text="Effect" Style="{DynamicResource DdLightingLabel}"/>
+                        <ComboBox x:Name="UltraEffectDropdown"
+                                  Style="{StaticResource DdComboBoxStyle}"
+                                  Width="360" MinHeight="40"
+                                  HorizontalAlignment="Left"
+                                  Margin="0,0,0,18"
+                                  Background="{DynamicResource DdSurface2}"
+                                  BorderBrush="{DynamicResource DdBorderMed}"
+                                  FontSize="{DynamicResource DdFsMd}"
+                                  MaxDropDownHeight="360"
+                                  AutomationProperties.Name="A75 Ultra lighting effect"/>
+
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="48"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Brightness" Style="{StaticResource DdLightingRowLabel}"/>
+                            <Slider Grid.Column="1" x:Name="UltraBrightnessSlider"
+                                    Minimum="0" Maximum="9" SmallChange="1" LargeChange="1"
+                                    TickFrequency="1" TickPlacement="BottomRight" IsSnapToTickEnabled="True"
+                                    ValueChanged="UltraSlider_ValueChanged"
+                                    AutomationProperties.Name="A75 Ultra brightness, 0 to 9"/>
+                            <TextBlock Grid.Column="2" x:Name="UltraBrightnessText" Text="0 / 9" Style="{StaticResource DdLightingValue}"/>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="48"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Speed" Style="{StaticResource DdLightingRowLabel}"/>
+                            <Slider Grid.Column="1" x:Name="UltraSpeedSlider"
+                                    Minimum="1" Maximum="5" SmallChange="1" LargeChange="1"
+                                    TickFrequency="1" TickPlacement="BottomRight" IsSnapToTickEnabled="True"
+                                    ValueChanged="UltraSlider_ValueChanged"
+                                    AutomationProperties.Name="A75 Ultra animation speed, 1 slow to 5 fast"/>
+                            <TextBlock Grid.Column="2" x:Name="UltraSpeedText" Text="3 / 5" Style="{StaticResource DdLightingValue}"/>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Colour" Style="{StaticResource DdLightingRowLabel}"/>
+                            <ToggleButton Grid.Column="1" x:Name="UltraSingleColorToggle"
+                                          Style="{DynamicResource DdChipToggle}"
+                                          Content="Single colour"
+                                          Margin="0,0,12,0"
+                                          VerticalAlignment="Center"
+                                          ToolTip="On: the effect uses the colour on the right. Off: the effect's own colours."
+                                          AutomationProperties.Name="Use a single colour"/>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border x:Name="UltraColorSwatch" Width="28" Height="28"
+                                        CornerRadius="{DynamicResource DdRadiusSm}"
+                                        BorderBrush="{DynamicResource DdBorderMed}" BorderThickness="1"
+                                        Margin="0,0,8,0"/>
+                                <TextBox x:Name="UltraHexInput" Width="96"
+                                         FontFamily="{DynamicResource DdFontMono}"
+                                         FontSize="{DynamicResource DdFsMd}"
+                                         Padding="8,4" Margin="0,0,12,0"
+                                         VerticalContentAlignment="Center"
+                                         Background="{DynamicResource DdSurface1}"
+                                         BorderBrush="{DynamicResource DdBorderThin}"
+                                         Foreground="{DynamicResource DdFg1}"
+                                         CaretBrush="{DynamicResource DdAccent}"
+                                         MaxLength="7"
+                                         materialDesign:TextFieldAssist.CharacterCounterVisibility="Collapsed"
+                                         LostFocus="UltraHexInput_LostFocus"
+                                         KeyDown="UltraHexInput_KeyDown"
+                                         AutomationProperties.Name="A75 Ultra colour, hex"/>
+                                <WrapPanel x:Name="UltraSwatchHost" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="UltraApplyButton"
+                                    Style="{DynamicResource GlassPillBtn}"
+                                    Padding="18,8"
+                                    Margin="0,0,10,0"
+                                    Click="OnUltraApplyClicked"
+                                    AutomationProperties.Name="Apply lighting to the A75 Ultra">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="KeyboardSettingsOutline" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Apply to keyboard" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="UltraReadButton"
+                                    Content="Read from keyboard"
+                                    Style="{DynamicResource DdOutlineBtn}"
+                                    Click="OnUltraReadClicked"
+                                    ToolTip="Show what the keyboard is set to now (also written to ultra-learn.log)."
+                                    AutomationProperties.Name="Read lighting from the keyboard"/>
+                        </StackPanel>
+                        <TextBlock x:Name="UltraStatus"
+                                   Margin="0,12,0,0"
+                                   TextWrapping="Wrap"
+                                   FontFamily="{DynamicResource DdFontSans}"
+                                   FontSize="{DynamicResource DdFsSm}"
+                                   Foreground="{DynamicResource DdFg2}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Card 2: per-key colours (Mode = Custom). -->
                 <Border x:Name="CustomCard"
                         Padding="24,20"
                         Background="{DynamicResource DdSurface2}"
@@ -271,474 +365,247 @@
                         Margin="0,0,0,16"
                         Visibility="Collapsed">
                     <StackPanel>
-
-                        <!-- Unverified-hardware banner. Specific to per-key custom mode. -->
-                        <Border Margin="0,0,0,16"
-                                Padding="12,10"
-                                Background="{DynamicResource DdWarnSoft}"
-                                BorderBrush="{DynamicResource DdWarn}" BorderThickness="1"
-                                CornerRadius="{DynamicResource DdRadiusSm}">
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon Kind="AlertCircleOutline"
-                                                         Width="18" Height="18"
-                                                         Foreground="{DynamicResource DdWarn}"
-                                                         VerticalAlignment="Top"
-                                                         Margin="0,1,10,0"/>
-                                <StackPanel>
-                                    <TextBlock FontFamily="{DynamicResource DdFontSans}"
-                                               FontSize="12"
-                                               FontWeight="SemiBold"
-                                               Foreground="{DynamicResource DdFg1}"
-                                               Text="Custom lighting — unverified on hardware"/>
-                                    <TextBlock FontFamily="{DynamicResource DdFontSans}"
-                                               FontSize="11"
-                                               Foreground="{DynamicResource DdFg2}"
-                                               TextWrapping="Wrap"
-                                               Margin="0,3,0,0"
-                                               Text="Per-key colour data is built from the same wire format the official driver uses, but the A75 Pro path has not been confirmed on real hardware. Sync will prompt once before the first packet leaves the host."/>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Section header -->
+                        <!-- Toolbar: hint on the left, edit actions on the right. -->
                         <Grid Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0"
-                                       Text="Per-key painting"
-                                       FontFamily="{DynamicResource DdFontSans}"
-                                       FontSize="13"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource DdFg1}"/>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <Button x:Name="UndoBtn"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        Padding="8,5"
-                                        Margin="0,0,6,0"
-                                        Click="OnUndoClicked"
-                                        ToolTip="Undo last paint action (Ctrl+Z)"
-                                        IsEnabled="False"
-                                        AutomationProperties.Name="Undo last paint action">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Per-key colours"
+                                           FontFamily="{DynamicResource DdFontSans}"
+                                           FontSize="{DynamicResource DdFsMd}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource DdFg1}"/>
+                                <TextBlock Text="Select keys, then pick a colour: they change as you edit."
+                                           Margin="0,2,0,0"
+                                           FontFamily="{DynamicResource DdFontSans}"
+                                           FontSize="{DynamicResource DdFsSm}"
+                                           Foreground="{DynamicResource DdFg3}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="UndoBtn" Style="{DynamicResource DdOutlineBtn}" Padding="8,6" Margin="0,0,6,0"
+                                        Click="OnUndoClicked" IsEnabled="False"
+                                        ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo">
                                     <materialDesign:PackIcon Kind="UndoVariant" Width="14" Height="14"/>
                                 </Button>
-                                <Button x:Name="RedoBtn"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        Padding="8,5"
-                                        Click="OnRedoClicked"
-                                        ToolTip="Redo paint action (Ctrl+Y)"
-                                        IsEnabled="False"
-                                        AutomationProperties.Name="Redo paint action">
+                                <Button x:Name="RedoBtn" Style="{DynamicResource DdOutlineBtn}" Padding="8,6" Margin="0,0,12,0"
+                                        Click="OnRedoClicked" IsEnabled="False"
+                                        ToolTip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo">
                                     <materialDesign:PackIcon Kind="RedoVariant" Width="14" Height="14"/>
+                                </Button>
+                                <Button x:Name="ClearSelectedBtn" Style="{DynamicResource DdOutlineBtn}" Margin="0,0,6,0"
+                                        Click="OnClearSelectedClicked"
+                                        ToolTip="Turn the selected keys off (black)."
+                                        AutomationProperties.Name="Clear selected keys">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="SelectionRemove" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Clear selected" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="ClearAllBtn" Style="{DynamicResource DdOutlineBtn}"
+                                        Click="OnClearAllClicked"
+                                        ToolTip="Turn every key off (black)."
+                                        AutomationProperties.Name="Clear all keys">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="EraserVariant" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Clear all" VerticalAlignment="Center"/>
+                                    </StackPanel>
                                 </Button>
                             </StackPanel>
                         </Grid>
 
-                        <!-- Canvas -->
-                        <lighting:LightingCanvas x:Name="PaintCanvas" MinHeight="280" Margin="0,0,0,16"/>
+                        <lighting:LightingCanvas x:Name="PaintCanvas" MinHeight="280" Margin="0,0,0,12"/>
 
-                        <!-- Selection status -->
-                        <Border Margin="0,0,0,14"
-                                Padding="10,6"
+                        <Border Margin="0,0,0,16" Padding="10,6"
                                 Background="{DynamicResource DdSurface1}"
                                 BorderBrush="{DynamicResource DdBorderThin}" BorderThickness="1"
                                 CornerRadius="{DynamicResource DdRadiusSm}">
                             <TextBlock x:Name="SelectionStatus"
                                        FontFamily="{DynamicResource DdFontSans}"
-                                       FontSize="11"
+                                       FontSize="{DynamicResource DdFsSm}"
                                        Foreground="{DynamicResource DdFg3}"
                                        Text="Click a key to select. Shift-click for range. Ctrl-click toggles. Drag the background to marquee. Ctrl+A selects all. Esc clears."/>
                         </Border>
 
-                        <!-- Picker + actions row -->
-                        <Grid Margin="0,0,0,12">
+                        <!-- Colour panel | Presets panel -->
+                        <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="280"/>
+                                <ColumnDefinition Width="*" MinWidth="320"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*" MinWidth="300"/>
                             </Grid.ColumnDefinitions>
 
-                            <!-- LEFT: colour picker -->
-                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
-                                <TextBlock Text="Paint colour"
-                                           FontFamily="{DynamicResource DdFontSans}"
-                                           FontSize="11"
-                                           FontWeight="Medium"
-                                           Foreground="{DynamicResource DdFg3}"
-                                           Margin="0,0,0,6"/>
+                            <Border Grid.Column="0" Style="{StaticResource DdLightingPanel}">
+                                <StackPanel>
+                                    <TextBlock Text="Colour" Style="{DynamicResource DdLightingLabel}"/>
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border x:Name="CurrentColorSwatch"
+                                                Width="40" Height="40"
+                                                CornerRadius="{DynamicResource DdRadiusSm}"
+                                                BorderBrush="{DynamicResource DdBorderMed}" BorderThickness="1"/>
+                                        <TextBox Grid.Column="1"
+                                                 x:Name="HexInput"
+                                                 FontFamily="{DynamicResource DdFontMono}"
+                                                 FontSize="{DynamicResource DdFsMd}"
+                                                 Padding="10,6"
+                                                 Margin="10,0,8,0"
+                                                 MinHeight="40"
+                                                 VerticalContentAlignment="Center"
+                                                 Background="{DynamicResource DdSurface2}"
+                                                 BorderBrush="{DynamicResource DdBorderThin}"
+                                                 Foreground="{DynamicResource DdFg1}"
+                                                 CaretBrush="{DynamicResource DdAccent}"
+                                                 MaxLength="9"
+                                                 materialDesign:TextFieldAssist.CharacterCounterVisibility="Collapsed"
+                                                 KeyDown="HexInput_KeyDown"
+                                                 LostFocus="HexInput_LostFocus"
+                                                 ToolTip="Hex colour, e.g. #9575CD. Enter applies it."
+                                                 AutomationProperties.Name="Colour, hex"/>
+                                        <Button Grid.Column="2"
+                                                x:Name="EyedropperToggle"
+                                                Style="{DynamicResource DdOutlineBtn}"
+                                                Padding="10,8"
+                                                Margin="0,0,6,0"
+                                                Click="OnEyedropperClicked"
+                                                ToolTip="Eyedropper: click a painted key to pick its colour."
+                                                AutomationProperties.Name="Toggle eyedropper">
+                                            <materialDesign:PackIcon Kind="Eyedropper" Width="16" Height="16"/>
+                                        </Button>
+                                        <Button Grid.Column="3"
+                                                x:Name="FillSelectionBtn"
+                                                Style="{DynamicResource DdOutlineBtn}"
+                                                Padding="10,8"
+                                                Click="OnFillSelectionClicked"
+                                                ToolTip="Give the selected keys this colour (Ctrl+Enter)."
+                                                AutomationProperties.Name="Fill selected keys with this colour">
+                                            <materialDesign:PackIcon Kind="FormatColorFill" Width="16" Height="16"/>
+                                        </Button>
+                                    </Grid>
 
-                                <!-- Current colour preview + hex input + eyedropper -->
-                                <Grid Margin="0,0,0,10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="36"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0"
-                                            x:Name="CurrentColorSwatch"
-                                            Width="32" Height="32"
-                                            CornerRadius="6"
-                                            BorderBrush="{DynamicResource DdBorderThin}" BorderThickness="1"
-                                            Background="#9575CD"/>
-                                    <TextBox Grid.Column="1"
-                                             x:Name="HexInput"
-                                             FontFamily="{DynamicResource DdFontMono}"
-                                             FontSize="14"
-                                             Padding="10,6"
-                                             Margin="8,0,8,0"
-                                             VerticalContentAlignment="Center"
-                                             Background="{DynamicResource DdSurface1}"
-                                             BorderBrush="{DynamicResource DdBorderThin}"
-                                             Foreground="{DynamicResource DdFg1}"
-                                             CaretBrush="{DynamicResource DdAccent}"
-                                             MaxLength="9"
-                                             Text="#9575CD"
-                                             KeyDown="HexInput_KeyDown"
-                                             LostFocus="HexInput_LostFocus"
-                                             ToolTip="Hex colour. Accepts #RGB / #RRGGBB / RRGGBB. Enter to apply.">
-                                    </TextBox>
-                                    <Button Grid.Column="2"
-                                            x:Name="EyedropperToggle"
-                                            Style="{DynamicResource GlassSubtleBtn}"
-                                            Padding="8,5"
-                                            Click="OnEyedropperClicked"
-                                            ToolTip="Eyedropper: click a painted key to pick its colour."
-                                            AutomationProperties.Name="Toggle eyedropper">
-                                        <materialDesign:PackIcon Kind="Eyedropper" Width="14" Height="14"/>
-                                    </Button>
-                                </Grid>
+                                    <TextBlock Text="Palette" Style="{DynamicResource DdLightingLabel}"/>
+                                    <WrapPanel x:Name="PaletteGrid" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Recent" Style="{DynamicResource DdLightingLabel}"/>
+                                    <WrapPanel x:Name="RecentGrid" Margin="0,0,0,14"/>
 
-                                <!-- Curated palette swatch grid (12 swatches) -->
-                                <TextBlock Text="Palette"
-                                           FontFamily="{DynamicResource DdFontSans}"
-                                           FontSize="10"
-                                           Foreground="{DynamicResource DdFg3}"
-                                           Margin="0,0,0,4"/>
-                                <UniformGrid x:Name="PaletteGrid" Columns="12" Rows="1" Margin="0,0,0,12"/>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="18"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="40"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="R" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdDanger}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="RSlider" Minimum="0" Maximum="255" Value="149" ValueChanged="RgbSlider_ValueChanged" AutomationProperties.Name="Red, 0 to 255"/>
+                                        <TextBlock Grid.Column="2" x:Name="RText" Text="149" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdFg1}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="18"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="40"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="G" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdSuccess}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="GSlider" Minimum="0" Maximum="255" Value="117" ValueChanged="RgbSlider_ValueChanged" AutomationProperties.Name="Green, 0 to 255"/>
+                                        <TextBlock Grid.Column="2" x:Name="GText" Text="117" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdFg1}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="18"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="40"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="B" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdAccent}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="BSlider" Minimum="0" Maximum="255" Value="205" ValueChanged="RgbSlider_ValueChanged" AutomationProperties.Name="Blue, 0 to 255"/>
+                                        <TextBlock Grid.Column="2" x:Name="BText" Text="205" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdFg1}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="18"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="40"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="H" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdFg2}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="HSlider" Minimum="0" Maximum="360" Value="259" ValueChanged="HslSlider_ValueChanged" AutomationProperties.Name="Hue, 0 to 360"/>
+                                        <TextBlock Grid.Column="2" x:Name="HText" Text="259" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdFg1}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="18"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="40"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="S" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdFg2}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="SSlider" Minimum="0" Maximum="100" Value="42" ValueChanged="HslSlider_ValueChanged" AutomationProperties.Name="Saturation, 0 to 100 percent"/>
+                                        <TextBlock Grid.Column="2" x:Name="SText" Text="42" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdFg1}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Grid Margin="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="18"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="40"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="L" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdFg2}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="LSlider" Minimum="0" Maximum="100" Value="63" ValueChanged="HslSlider_ValueChanged" AutomationProperties.Name="Lightness, 0 to 100 percent"/>
+                                        <TextBlock Grid.Column="2" x:Name="LText" Text="63" FontFamily="{DynamicResource DdFontMono}" FontSize="{DynamicResource DdFsSm}" Foreground="{DynamicResource DdFg1}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
 
-                                <!-- Recent colours strip -->
-                                <TextBlock Text="Recent"
-                                           FontFamily="{DynamicResource DdFontSans}"
-                                           FontSize="10"
-                                           Foreground="{DynamicResource DdFg3}"
-                                           Margin="0,0,0,4"/>
-                                <UniformGrid x:Name="RecentGrid" Columns="12" Rows="1" Margin="0,0,0,12"/>
+                            <Border Grid.Column="2" Style="{StaticResource DdLightingPanel}">
+                                <StackPanel>
+                                    <TextBlock Text="Quick presets" Style="{DynamicResource DdLightingLabel}" Margin="4,0,0,4"/>
+                                    <UniformGrid Columns="2" Margin="0,0,0,12">
+                                    <Button Content="Rainbow rows" Tag="rainbow_rows" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="Each row a different hue across the spectrum."/>
+                                    <Button Content="Gaming (WASD)" Tag="gaming_wasd" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="WASD + arrows accented red on a dim white base."/>
+                                    <Button Content="FPS layout" Tag="fps" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="WASD + Shift + Ctrl + Space + 1-5 accented green, rest dim."/>
+                                    <Button Content="Mono" Tag="mono" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="Paints every key with the current colour."/>
+                                    <Button Content="Modifiers only" Tag="modifiers" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="Paint only the modifier keys (Shift, Ctrl, Alt, Win, Fn) with the current colour."/>
+                                    <Button Content="Letters only" Tag="letters" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="Paint only the letter keys (A-Z) with the current colour."/>
+                                    <Button Content="Gradient" Tag="gradient" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="Smooth gradient from the current colour to its hue-shifted complement across the selected keys."/>
+                                    <Button Content="Cyberpunk" Tag="cyberpunk" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="Pink / cyan / purple, accent on WASD + arrows."/>
+                                    <Button Content="Sunset" Tag="sunset" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="Red → orange → yellow across rows."/>
+                                    <Button Content="Ocean" Tag="ocean" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="Deep blue → cyan gradient with white modifier keys."/>
+                                    <Button Content="Inferno" Tag="inferno" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="Heat gradient: red → orange → yellow → white across rows."/>
+                                    <Button Content="Code editor" Tag="code_editor" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="Distinct colours for letters / digits / modifiers / symbols."/>
+                                    <Button Content="Mono dim" Tag="mono_dim" Style="{DynamicResource DdOutlineBtn}" Margin="4" Click="OnQuickPresetClicked" ToolTip="Dim white across every key — minimum-distraction baseline."/>
+                                    </UniformGrid>
 
-                                <!-- RGB sliders -->
-                                <Grid Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="18"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="40"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="R"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdDanger}" VerticalAlignment="Center"/>
-                                    <Slider Grid.Column="1" x:Name="RSlider"
-                                            Minimum="0" Maximum="255" Value="149"
-                                            ValueChanged="RgbSlider_ValueChanged"
-                                            AutomationProperties.Name="Red, 0 to 255"/>
-                                    <TextBlock Grid.Column="2" x:Name="RText" Text="149"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdFg1}"
-                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                </Grid>
-                                <Grid Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="18"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="40"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="G"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdSuccess}" VerticalAlignment="Center"/>
-                                    <Slider Grid.Column="1" x:Name="GSlider"
-                                            Minimum="0" Maximum="255" Value="117"
-                                            ValueChanged="RgbSlider_ValueChanged"
-                                            AutomationProperties.Name="Green, 0 to 255"/>
-                                    <TextBlock Grid.Column="2" x:Name="GText" Text="117"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdFg1}"
-                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                </Grid>
-                                <Grid Margin="0,0,0,12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="18"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="40"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="B"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdAccent}" VerticalAlignment="Center"/>
-                                    <Slider Grid.Column="1" x:Name="BSlider"
-                                            Minimum="0" Maximum="255" Value="205"
-                                            ValueChanged="RgbSlider_ValueChanged"
-                                            AutomationProperties.Name="Blue, 0 to 255"/>
-                                    <TextBlock Grid.Column="2" x:Name="BText" Text="205"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdFg1}"
-                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                </Grid>
-
-                                <!-- HSL sliders (auto-sync with RGB). H 0-360, S/L 0-100. -->
-                                <TextBlock Text="HSL"
-                                           FontFamily="{DynamicResource DdFontSans}"
-                                           FontSize="10"
-                                           Foreground="{DynamicResource DdFg3}"
-                                           Margin="0,8,0,4"/>
-                                <Grid Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="18"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="40"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="H"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdFg2}" VerticalAlignment="Center"/>
-                                    <Slider Grid.Column="1" x:Name="HSlider"
-                                            Minimum="0" Maximum="360" Value="259"
-                                            ValueChanged="HslSlider_ValueChanged"
-                                            AutomationProperties.Name="Hue, 0 to 360"/>
-                                    <TextBlock Grid.Column="2" x:Name="HText" Text="259"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdFg1}"
-                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                </Grid>
-                                <Grid Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="18"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="40"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="S"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdFg2}" VerticalAlignment="Center"/>
-                                    <Slider Grid.Column="1" x:Name="SSlider"
-                                            Minimum="0" Maximum="100" Value="42"
-                                            ValueChanged="HslSlider_ValueChanged"
-                                            AutomationProperties.Name="Saturation, 0 to 100 percent"/>
-                                    <TextBlock Grid.Column="2" x:Name="SText" Text="42"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdFg1}"
-                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                </Grid>
-                                <Grid Margin="0,0,0,12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="18"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="40"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="L"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdFg2}" VerticalAlignment="Center"/>
-                                    <Slider Grid.Column="1" x:Name="LSlider"
-                                            Minimum="0" Maximum="100" Value="63"
-                                            ValueChanged="HslSlider_ValueChanged"
-                                            AutomationProperties.Name="Lightness, 0 to 100 percent"/>
-                                    <TextBlock Grid.Column="2" x:Name="LText" Text="63"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdFg1}"
-                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                </Grid>
-
-                                <!-- Brightness scale slider (for Custom mode) -->
-                                <Grid Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="32"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0"
-                                               Text="Output brightness"
-                                               FontFamily="{DynamicResource DdFontSans}" FontSize="11"
-                                               Foreground="{DynamicResource DdFg3}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" x:Name="CustomBrightnessText"
-                                               Text="9"
-                                               FontFamily="{DynamicResource DdFontMono}" FontSize="12"
-                                               Foreground="{DynamicResource DdFg1}"
-                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                </Grid>
-                                <Slider x:Name="CustomBrightnessSlider"
-                                        Minimum="0" Maximum="9"
-                                        SmallChange="1" LargeChange="1"
-                                        TickFrequency="1" TickPlacement="BottomRight"
-                                        IsSnapToTickEnabled="True"
-                                        Value="9"
-                                        ValueChanged="CustomBrightnessSlider_ValueChanged"
-                                        AutomationProperties.Name="Custom mode output brightness, 0 to 9"/>
-                            </StackPanel>
-
-                            <!-- RIGHT: paint actions + quick presets -->
-                            <StackPanel Grid.Column="1">
-                                <TextBlock Text="Actions"
-                                           FontFamily="{DynamicResource DdFontSans}"
-                                           FontSize="11"
-                                           FontWeight="Medium"
-                                           Foreground="{DynamicResource DdFg3}"
-                                           Margin="0,0,0,6"/>
-                                <Button x:Name="PaintSelectedBtn"
-                                        Content="Paint selected"
-                                        Style="{DynamicResource GlassPillBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,6"
-                                        Click="OnPaintSelectedClicked"
-                                        AutomationProperties.Name="Apply current colour to selected keys"/>
-                                <Button x:Name="ClearSelectedBtn"
-                                        Content="Clear selected"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,6"
-                                        Click="OnClearSelectedClicked"
-                                        AutomationProperties.Name="Set selected keys to black (off)"/>
-                                <Button x:Name="ClearAllBtn"
-                                        Content="Clear all keys"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,16"
-                                        Click="OnClearAllClicked"
-                                        AutomationProperties.Name="Set every visible key to black"/>
-
-                                <TextBlock Text="Quick paint presets"
-                                           FontFamily="{DynamicResource DdFontSans}"
-                                           FontSize="11"
-                                           FontWeight="Medium"
-                                           Foreground="{DynamicResource DdFg3}"
-                                           Margin="0,0,0,6"/>
-                                <Button Content="Rainbow rows"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="rainbow_rows"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="Each row a different hue across the spectrum."/>
-                                <Button Content="Gaming (WASD highlight)"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="gaming_wasd"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="WASD + arrows accented red on a dim white base."/>
-                                <Button Content="FPS layout"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="fps"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="WASD + Shift + Ctrl + Space + 1-5 accented green, rest dim."/>
-                                <Button Content="Mono (single colour)"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="mono"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="Paints every visible key with the current colour."/>
-                                <Button Content="Modifiers only"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="modifiers"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="Paint only the modifier keys (Shift, Ctrl, Alt, Win, Fn) with the current colour."/>
-                                <Button Content="Letters only"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="letters"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="Paint only the letter keys (A-Z) with the current colour."/>
-                                <Button Content="Gradient across selection"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="gradient"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="Smooth gradient from the current colour to its hue-shifted complement across whichever keys are selected."/>
-                                <Button Content="Cyberpunk"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="cyberpunk"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="Pink / cyan / purple, accent on WASD + arrows."/>
-                                <Button Content="Sunset"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="sunset"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="Red → orange → yellow across rows."/>
-                                <Button Content="Ocean"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="ocean"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="Deep blue → cyan gradient with white modifier keys."/>
-                                <Button Content="Inferno"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="inferno"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="Heat gradient: red → orange → yellow → white across rows."/>
-                                <Button Content="Code editor"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Tag="code_editor"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="Distinct colours for letters / digits / modifiers / symbols."/>
-                                <Button Content="Mono dim"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,16"
-                                        Tag="mono_dim"
-                                        Click="OnQuickPresetClicked"
-                                        ToolTip="Dim white across every key — minimum-distraction baseline."/>
-
-                                <TextBlock Text="Lighting profile file"
-                                           FontFamily="{DynamicResource DdFontSans}"
-                                           FontSize="11"
-                                           FontWeight="Medium"
-                                           Foreground="{DynamicResource DdFg3}"
-                                           Margin="0,0,0,6"/>
-                                <Button x:Name="ExportLightingBtn"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Click="OnExportLightingClicked"
-                                        ToolTip="Save the current per-key colour map + mode to a .lighting.json file.">
-                                    <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon Kind="Export" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Export lighting"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button x:Name="ImportLightingBtn"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Margin="0,0,0,16"
-                                        Click="OnImportLightingClicked"
-                                        ToolTip="Load a .lighting.json file into this profile.">
-                                    <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon Kind="Import" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Import lighting"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="ResetToFactoryBtn"
-                                        Style="{DynamicResource GlassSubtleBtn}"
-                                        HorizontalAlignment="Stretch"
-                                        Click="OnResetToFactoryClicked"
-                                        ToolTip="Clear every per-key colour AND switch the profile back to the Off preset.">
-                                    <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon Kind="Restart"
-                                                                 Width="14" Height="14"
-                                                                 Margin="0,0,6,0"
-                                                                 VerticalAlignment="Center"/>
-                                        <TextBlock Text="Reset to factory"/>
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
+                                    <Border Height="1" Background="{DynamicResource DdBorderThin}" Margin="4,0,4,12"/>
+                                    <TextBlock Text="Lighting file" Style="{DynamicResource DdLightingLabel}" Margin="4,0,0,4"/>
+                                    <UniformGrid Columns="3">
+                                        <Button x:Name="ExportLightingBtn" Style="{DynamicResource DdOutlineBtn}" Margin="4"
+                                                Click="OnExportLightingClicked"
+                                                ToolTip="Save this profile's colours and effect to a .lighting.json file.">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="Export" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Export" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="ImportLightingBtn" Style="{DynamicResource DdOutlineBtn}" Margin="4"
+                                                Click="OnImportLightingClicked"
+                                                ToolTip="Load a .lighting.json file into this profile.">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="Import" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Import" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="ResetToFactoryBtn" Style="{DynamicResource DdOutlineBtn}" Margin="4"
+                                                Click="OnResetToFactoryClicked"
+                                                ToolTip="Clear every key colour and set the effect to Off.">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="Restart" Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Reset" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
                         </Grid>
                     </StackPanel>
                 </Border>

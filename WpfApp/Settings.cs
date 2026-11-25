@@ -45,6 +45,7 @@ public record Settings() : INotifyPropertyChanged
     private string recentLightingColorsJson = "[]";
     [JsonIgnore]
     private byte customRgbBrightnessScale = 9;
+    private bool lightingLivePreview = true;
 
     [JsonIgnore]
     public bool IsDirty { get; set; }
@@ -364,6 +365,14 @@ public record Settings() : INotifyPropertyChanged
         set { SetField(ref customRgbBrightnessScale, value, nameof(CustomRgbBrightnessScale)); }
     }
 
+    // Lighting tab "Live" toggle: send each edit to the keyboard shortly
+    // after it's made (only once the RGB warnings have been accepted).
+    public bool LightingLivePreview
+    {
+        get { return lightingLivePreview; }
+        set { SetField(ref lightingLivePreview, value, nameof(LightingLivePreview)); }
+    }
+
     protected void SetField<T>(ref T field, T value, string propertyName)
     {
         if (!EqualityComparer<T>.Default.Equals(field, value))
@@ -386,8 +395,14 @@ public record Settings() : INotifyPropertyChanged
 
     private static readonly object saveLock = new();
 
+    // Dev previews (--lighting-preview) use throwaway settings that must
+    // never overwrite the user's file.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ReadOnlyPreview { get; init; }
+
     public void Save()
     {
+        if (ReadOnlyPreview) return;
         var json = JsonSerializer.Serialize(this, options);
         lock (saveLock)
         {

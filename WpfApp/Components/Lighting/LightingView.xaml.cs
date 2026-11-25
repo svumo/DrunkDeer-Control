@@ -74,6 +74,29 @@ public partial class LightingView : System.Windows.Controls.UserControl
 
     public LightingViewModel ViewModel { get; } = new();
 
+    // "Custom (per-key colours)" sits in the effect list itself so the box
+    // always names what the profile uses (it used to go blank in Custom).
+    private static readonly RgbEffectCatalog.Entry CustomEntry =
+        new(LightingProfile.ModeCustom, "Custom (per-key colours)", true, false, false);
+    private bool customAvailable;
+
+    // Live editing. Colour changes paint the selected keys straight away;
+    // one undo step covers everything done to one selection, and the colour
+    // goes into Recent when the selection changes.
+    private bool liveUndoPushed;
+    private (byte R, byte G, byte B)? pendingRecent;
+
+    // Live preview on the keyboard: each change is sent ~200 ms after the
+    // last edit, one write at a time, latest state wins.
+    private readonly System.Windows.Threading.DispatcherTimer liveTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private bool livePushInFlight, livePushPending, liveAckHintShown;
+
+    // OEM A75 Ultra (19F5:FB3E): its own card, see Gen2UltraLighting.
+    private bool isUltra;
+    private bool previewUltra;
+    private string? ultraReadFor;
+    private byte ultraR = 0x95, ultraG = 0x75, ultraB = 0xCD;
+
     public LightingView(KeyboardManager keyboardManager, Settings settings)
     {
         this.keyboardManager = keyboardManager;
@@ -88,6 +111,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         PaintCanvas.KeyColorPicked += OnCanvasColorPicked;
         canvasVm.SelectedKeys.CollectionChanged += (_, _) =>
         {
+            EndLiveEdit();
             RefreshSelectionStatus();
             SyncPickerFromSingleSelection();
         };
@@ -100,7 +124,9 @@ public partial class LightingView : System.Windows.Controls.UserControl
         LoadRecentFromSettings();
         RefreshRecentGrid();
         SyncPickerVisualsFromActive();
-        CustomBrightnessSlider.Value = settings.CustomRgbBrightnessScale;
+        LiveToggle.IsChecked = settings.LightingLivePreview;
+        liveTimer.Tick += OnLiveTimerTick;
+        BuildUltraControls();
 
         // Populate the effect dropdown from the catalog. One-shot per view.
         EnsureEffectDropdownPopulated();
@@ -128,14 +154,12 @@ public partial class LightingView : System.Windows.Controls.UserControl
     public void ApplyCapability(FirmwareCapabilities? caps)
     {
         currentCaps = caps;
-        if (PresetCustom is null || EffectDropdown is null) return;
+        if (EffectDropdown is null) return;
 
-        // Custom (per-key painter) is its own gate. Tooltip flips on state.
-        bool customAvailable = caps?.SupportsCustomRgb ?? false;
-        PresetCustom.IsEnabled = customAvailable;
-        PresetCustom.ToolTip = customAvailable
-            ? "Custom per-key painting (unverified on hardware — confirm via first-sync modal)"
-            : "Per-key painting not available for this keyboard / firmware";
+        // Custom (per-key colours) is its own gate.
+        customAvailable = caps?.SupportsCustomRgb ?? false;
+        RefreshEffectHint();
+        RefreshConnectivity();
 
         // The connected model might have changed too — refresh the canvas
         // layout so paint applies to the right keyboard.
@@ -159,6 +183,11 @@ public partial class LightingView : System.Windows.Controls.UserControl
         try
         {
             ViewModel.Hydrate(item.LightingProfile);
+            // Custom used to take its brightness from a separate app-wide
+            // "Output brightness" slider; it now uses the profile's own
+            // Brightness. Profiles saved before that carry 0 there.
+            if (ViewModel.Mode == LightingProfile.ModeCustom && ViewModel.Brightness == 0)
+                ViewModel.Brightness = settings.CustomRgbBrightnessScale;
             BrightnessSlider.Value = ViewModel.Brightness;
             SpeedSlider.Value = ViewModel.Speed;
             UpdatePresetRadioFromMode();
@@ -206,10 +235,9 @@ public partial class LightingView : System.Windows.Controls.UserControl
         suppressSliderWriteback = true;
         try
         {
-            PresetCustom.IsChecked = ViewModel.Mode == LightingProfile.ModeCustom;
             if (ViewModel.Mode == LightingProfile.ModeCustom)
             {
-                EffectDropdown.SelectedItem = null;
+                EffectDropdown.SelectedItem = CustomEntry;
             }
             else
             {
@@ -249,6 +277,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         foreach (var entry in RgbEffectCatalog.All)
         {
             EffectDropdown.Items.Add(entry);
+            if (entry.Code == LightingProfile.ModeOff) EffectDropdown.Items.Add(CustomEntry);
         }
         effectDropdownInitialized = true;
     }
@@ -274,6 +303,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
                 break;
             case nameof(LightingViewModel.Mode):
                 RefreshCustomCardVisibility();
+                RefreshControlEnables();
                 break;
         }
     }
@@ -281,7 +311,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
     private void RefreshDirtyDot()
     {
         if (UnsyncedChip is null) return;
-        UnsyncedChip.Visibility = ViewModel.IsDirty ? Visibility.Visible : Visibility.Collapsed;
+        UnsyncedChip.Visibility = ViewModel.IsDirty && !isUltra ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RefreshControlEnables()
@@ -290,6 +320,8 @@ public partial class LightingView : System.Windows.Controls.UserControl
         BrightnessSlider.IsEnabled = ViewModel.IsBrightnessEnabled;
         SpeedSlider.IsEnabled = ViewModel.IsSpeedEnabled;
         SpeedLabel.Opacity = ViewModel.IsSpeedEnabled ? 1.0 : 0.5;
+        // Per-key colours have no animation, so Speed would only be noise.
+        SpeedRow.Visibility = ViewModel.Mode == LightingProfile.ModeCustom ? Visibility.Collapsed : Visibility.Visible;
         RefreshColourPaletteVisuals();
     }
 
@@ -366,8 +398,22 @@ public partial class LightingView : System.Windows.Controls.UserControl
         bool connected = keyboardManager.IsConnected();
         SyncButton.IsEnabled = connected;
         SyncButton.ToolTip = connected
-            ? "Push this profile's lighting settings to the keyboard."
+            ? "Send this profile's lighting to the keyboard."
             : "Connect a keyboard to sync.";
+
+        var kb = keyboardManager.KeyboardWithSpecs;
+        bool ultra = previewUltra || (connected && kb is { } k && k.Specs.IsReadOnly && k.Specs.IsOemGen2);
+        if (ultra != isUltra)
+        {
+            isUltra = ultra;
+            RefreshCustomCardVisibility();
+        }
+        if (!ultra) ultraReadFor = null;
+        else if (kb is { } u && ultraReadFor != u.Keyboard.DevicePath)
+        {
+            ultraReadFor = u.Keyboard.DevicePath;
+            _ = ReadUltraAsync();
+        }
     }
 
     private void RefreshStatusBanner()
@@ -386,16 +432,25 @@ public partial class LightingView : System.Windows.Controls.UserControl
 
     private void RefreshCustomCardVisibility()
     {
-        if (CustomCard is null) return;
-        CustomCard.Visibility = ViewModel.Mode == LightingProfile.ModeCustom
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        if (CustomCard is null || PresetCard is null || UltraCard is null) return;
+        bool custom = ViewModel.Mode == LightingProfile.ModeCustom;
+        // The A75 Ultra keeps its lighting on the keyboard, so it gets its
+        // own card and none of the profile-based controls.
+        UltraCard.Visibility = isUltra ? Visibility.Visible : Visibility.Collapsed;
+        PresetCard.Visibility = isUltra ? Visibility.Collapsed : Visibility.Visible;
+        CustomCard.Visibility = !isUltra && custom ? Visibility.Visible : Visibility.Collapsed;
+        var headerButtons = isUltra ? Visibility.Collapsed : Visibility.Visible;
+        SyncButton.Visibility = headerButtons;
+        LightsOffButton.Visibility = headerButtons;
+        LiveToggle.Visibility = headerButtons;
+        RefreshDirtyDot();
         if (HeaderTitle is not null)
         {
-            HeaderTitle.Text = ViewModel.Mode == LightingProfile.ModeCustom
-                ? "Per-key painting"
-                : "Preset modes";
+            HeaderTitle.Text = isUltra ? "A75 Ultra lighting"
+                : custom ? "Per-key colours"
+                : "Preset effects";
         }
+        RefreshEffectHint();
     }
 
     private void RefreshSelectionStatus()
@@ -477,32 +532,33 @@ public partial class LightingView : System.Windows.Controls.UserControl
         if (!IsLoaded || suppressSliderWriteback) return;
         if (EffectDropdown.SelectedItem is not RgbEffectCatalog.Entry entry) return;
         if (entry.Code == ViewModel.Mode) return;
-        // Picking any preset implicitly clears Custom mode.
-        suppressSliderWriteback = true;
-        try { PresetCustom.IsChecked = false; } finally { suppressSliderWriteback = false; }
+        if (entry.Code == LightingProfile.ModeCustom && !customAvailable)
+        {
+            UpdatePresetRadioFromMode();
+            ViewModel.StatusMessage = keyboardManager.IsConnected()
+                ? "Per-key colours aren't available on this keyboard yet."
+                : "Connect your keyboard to use per-key colours.";
+            return;
+        }
+        bool enteringCustom = entry.Code == LightingProfile.ModeCustom;
         ViewModel.Mode = entry.Code;
+        if (enteringCustom && ViewModel.Brightness == 0)
+        {
+            ViewModel.Brightness = settings.CustomRgbBrightnessScale;
+            suppressSliderWriteback = true;
+            try { BrightnessSlider.Value = ViewModel.Brightness; } finally { suppressSliderWriteback = false; }
+            RefreshValueLabels();
+        }
+        RefreshEffectHint();
         PersistToProfile();
     }
 
-    private void OnPresetCustomChecked(object sender, RoutedEventArgs e)
+    private void RefreshEffectHint()
     {
-        if (!IsLoaded || suppressSliderWriteback) return;
-        if (ViewModel.Mode == LightingProfile.ModeCustom) return;
-        // Entering Custom clears any dropdown selection.
-        suppressSliderWriteback = true;
-        try { EffectDropdown.SelectedItem = null; } finally { suppressSliderWriteback = false; }
-        ViewModel.Mode = LightingProfile.ModeCustom;
-        PersistToProfile();
-    }
-
-    private void OnPresetCustomUnchecked(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded || suppressSliderWriteback) return;
-        if (ViewModel.Mode != LightingProfile.ModeCustom) return;
-        // Falling out of Custom defaults back to Off — the user has to pick
-        // a preset from the dropdown if they want one. Avoids guessing.
-        ViewModel.Mode = LightingProfile.ModeOff;
-        PersistToProfile();
+        if (EffectHint is null) return;
+        EffectHint.Text = ViewModel.Mode == LightingProfile.ModeCustom
+            ? "Paint keys below. Brightness applies to all of them."
+            : customAvailable ? "Pick Custom to paint keys one by one." : "";
     }
 
     // ---- Top sliders ----------------------------------------------------
@@ -532,6 +588,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         activeG = (byte)GSlider.Value;
         activeB = (byte)BSlider.Value;
         SyncPickerVisualsFromActive();
+        ApplyLiveColor();
     }
 
     private void HexInput_KeyDown(object sender, KeyEventArgs e)
@@ -550,8 +607,10 @@ public partial class LightingView : System.Windows.Controls.UserControl
         var text = HexInput.Text?.Trim() ?? string.Empty;
         if (TryParseHexColor(text, out byte r, out byte g, out byte b))
         {
+            bool changed = r != activeR || g != activeG || b != activeB;
             activeR = r; activeG = g; activeB = b;
             SyncPickerVisualsFromActive();
+            if (changed) ApplyLiveColor();
         }
         else
         {
@@ -627,6 +686,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         activeR = r; activeG = g; activeB = b;
         // Update the RGB sliders + hex + swatch without recursing.
         SyncPickerVisualsFromActive();
+        ApplyLiveColor();
     }
 
     // sRGB byte tuple → HSL. Hue in degrees (0..360), saturation + lightness
@@ -739,17 +799,21 @@ public partial class LightingView : System.Windows.Controls.UserControl
             Background = new SolidColorBrush(Color.FromRgb(r, g, b)),
             BorderBrush = (Brush)FindResource("DdBorderThin"),
             BorderThickness = new Thickness(1),
-            Margin = new Thickness(2),
-            Height = 22,
-            Width = 22,
+            Margin = new Thickness(0, 0, 6, 6),
+            Height = 26,
+            Width = 26,
             Cursor = System.Windows.Input.Cursors.Hand,
             ToolTip = tooltip,
             Tag = (r, g, b),
+            Template = SwatchTemplate(),
         };
         btn.Click += (_, _) =>
         {
             activeR = r; activeG = g; activeB = b;
             SyncPickerVisualsFromActive();
+            // A swatch is an explicit pick: apply it even when the colour
+            // didn't change, so it also fills a fresh selection.
+            ApplyLiveColor(force: true);
         };
         return btn;
     }
@@ -759,11 +823,30 @@ public partial class LightingView : System.Windows.Controls.UserControl
         Background = (Brush)FindResource("DdSurface1"),
         BorderBrush = (Brush)FindResource("DdBorderThin"),
         BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(2),
-        Margin = new Thickness(2),
-        Height = 22,
-        Width = 22,
+        CornerRadius = (CornerRadius)FindResource("DdRadiusXs"),
+        Margin = new Thickness(0, 0, 6, 6),
+        Height = 26,
+        Width = 26,
     };
+
+    // Rounded swatch with a visible edge and an accent ring on hover.
+    private static ControlTemplate? swatchTemplate;
+    private static ControlTemplate SwatchTemplate()
+    {
+        if (swatchTemplate is not null) return swatchTemplate;
+        var bd = new FrameworkElementFactory(typeof(Border), "Bd");
+        bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
+        bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(BorderBrushProperty));
+        bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(BorderThicknessProperty));
+        bd.SetResourceReference(Border.CornerRadiusProperty, "DdRadiusXs");
+        var t = new ControlTemplate(typeof(System.Windows.Controls.Button)) { VisualTree = bd };
+        var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("DdAccentHi"), "Bd"));
+        hover.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(2), "Bd"));
+        t.Triggers.Add(hover);
+        t.Seal();
+        return swatchTemplate = t;
+    }
 
     private void PushRecent(byte r, byte g, byte b)
     {
@@ -850,18 +933,45 @@ public partial class LightingView : System.Windows.Controls.UserControl
 
     // ---- Paint actions --------------------------------------------------
 
-    private void OnPaintSelectedClicked(object sender, RoutedEventArgs e)
+    private void OnFillSelectionClicked(object sender, RoutedEventArgs e)
     {
         if (canvasVm.SelectedKeys.Count == 0)
         {
-            ViewModel.StatusMessage = "Select keys first (click, shift-click, ctrl-click, or marquee-drag).";
+            ViewModel.StatusMessage = "Select keys first (click, shift-click, ctrl-click, or drag a box).";
             return;
         }
-        PushUndoSnapshot();
-        PaintCanvas.PaintSelected(activeR, activeG, activeB);
-        PushRecent(activeR, activeG, activeB);
+        ApplyLiveColor(force: true);
+    }
+
+    // Paints the selected keys with the picker colour as the user edits it.
+    // Picker updates that come from selecting a key (SyncPickerFromSingle-
+    // Selection) don't call this, so selecting never repaints anything.
+    private void ApplyLiveColor(bool force = false)
+    {
+        if (ViewModel.Mode != LightingProfile.ModeCustom || isUltra) return;
+        if (PaintCanvas.EyedropperMode || canvasVm.SelectedKeys.Count == 0) return;
+        if (!liveUndoPushed)
+        {
+            PushUndoSnapshot();
+            liveUndoPushed = true;
+        }
+        bool changed = PaintCanvas.PaintSelected(activeR, activeG, activeB);
+        if (!changed && !force) return;
+        pendingRecent = (activeR, activeG, activeB);
         PersistKeyColorsToProfile();
-        ViewModel.StatusMessage = $"Painted {canvasVm.SelectedKeys.Count} key(s) with #{activeR:X2}{activeG:X2}{activeB:X2}";
+        RefreshSelectionStatus();
+    }
+
+    // A new selection starts a new undo step; the colour used on the old one
+    // goes into Recent.
+    private void EndLiveEdit()
+    {
+        liveUndoPushed = false;
+        if (pendingRecent is { } c)
+        {
+            pendingRecent = null;
+            PushRecent(c.R, c.G, c.B);
+        }
     }
 
     private void OnClearSelectedClicked(object sender, RoutedEventArgs e)
@@ -1103,7 +1213,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
             Speed = snap.Speed,
             // Use sparse dict-of-hex for human-readable diffability.
             KeyColors = SparseKeyColors(snap.KeyColors),
-            OutputBrightnessScale = settings.CustomRgbBrightnessScale,
+            OutputBrightnessScale = snap.Brightness,
             ExportedAt = DateTime.UtcNow.ToString("o"),
             ExportedFrom = activeProfile?.Name ?? string.Empty,
         };
@@ -1169,13 +1279,11 @@ public partial class LightingView : System.Windows.Controls.UserControl
                 }
                 PaintCanvas.SetKeyColors(buffer);
 
-                if (imported.OutputBrightnessScale.HasValue)
+                if (imported.OutputBrightnessScale.HasValue && ViewModel.Mode == LightingProfile.ModeCustom)
                 {
-                    settings.CustomRgbBrightnessScale = imported.OutputBrightnessScale.Value.Clamp((byte)0, (byte)9);
-                    CustomBrightnessSlider.Value = settings.CustomRgbBrightnessScale;
-                    if (CustomBrightnessText is not null)
-                        CustomBrightnessText.Text = settings.CustomRgbBrightnessScale.ToString();
-                    settings.Save();
+                    ViewModel.Brightness = imported.OutputBrightnessScale.Value.Clamp((byte)0, (byte)9);
+                    BrightnessSlider.Value = ViewModel.Brightness;
+                    RefreshValueLabels();
                 }
             }
             finally { suppressSliderWriteback = false; }
@@ -1412,21 +1520,10 @@ public partial class LightingView : System.Windows.Controls.UserControl
         }
         else if (ctrl && e.Key == Key.Enter)
         {
-            // Quick-paint: Ctrl+Enter applies current colour to selection.
-            OnPaintSelectedClicked(this, new RoutedEventArgs());
+            // Ctrl+Enter fills the selection with the current colour.
+            OnFillSelectionClicked(this, new RoutedEventArgs());
             e.Handled = true;
         }
-    }
-
-    // ---- Custom-mode brightness scale ----------------------------------
-
-    private void CustomBrightnessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (suppressSliderWriteback) return;
-        byte v = (byte)e.NewValue;
-        settings.CustomRgbBrightnessScale = v;
-        settings.Save();
-        if (CustomBrightnessText is not null) CustomBrightnessText.Text = v.ToString();
     }
 
     // ---- Persistence ----------------------------------------------------
@@ -1441,6 +1538,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
             snap.KeyColors = prior.KeyColors;
         activeProfile.LightingProfile = snap;
         profileManager.ScheduleSave(activeProfile);
+        ScheduleLivePush();
     }
 
     // Persist the current canvas KeyColors buffer onto the active profile.
@@ -1456,72 +1554,131 @@ public partial class LightingView : System.Windows.Controls.UserControl
         activeProfile.LightingProfile = snap;
         profileManager.ScheduleSave(activeProfile);
         ViewModel.MarkPaintDirty();
+        ScheduleLivePush();
     }
 
     // ---- Sync + Lights off ---------------------------------------------
 
     private async void OnSyncClicked(object sender, RoutedEventArgs e)
     {
-        // First-use preset warning (existing). Applies to any RGB packet.
-        if (!settings.RgbFirstSyncAcknowledged)
-        {
-            var prelim = BrickWarningDialog.ShowFirstSyncWarning(System.Windows.Window.GetWindow(this));
-            if (!prelim) return;
-            settings.RgbFirstSyncAcknowledged = true;
-            settings.Save();
-        }
-
-        // Second-level gate specific to Custom: per-key writes are an
-        // additional risk surface; ask once even after the preset warning
-        // has been dismissed.
-        if (ViewModel.Mode == LightingProfile.ModeCustom && !settings.RgbCustomBrickAcknowledged)
-        {
-            var ok = BrickWarningDialog.ShowCustomModeWarning(System.Windows.Window.GetWindow(this));
-            if (!ok) return;
-            settings.RgbCustomBrickAcknowledged = true;
-            settings.Save();
-        }
-
-        // Third-level gate: catalog entries the official driver emits but we
-        // haven't live-tested on hardware. The full 19-mode list comes from
-        // the same JS bundle that powers drunkdeer.com so risk is low, but
-        // a one-shot ack covers us. Skipped for the verified-safe presets
-        // and for Custom (which has its own dedicated ack above).
-        if (ViewModel.Mode != LightingProfile.ModeCustom
-            && !RgbEffectCatalog.IsVerifiedSafe(ViewModel.Mode)
-            && !settings.RgbUnverifiedModeAcknowledged)
-        {
-            var ok = BrickWarningDialog.ShowUnverifiedModeWarning(System.Windows.Window.GetWindow(this));
-            if (!ok) return;
-            settings.RgbUnverifiedModeAcknowledged = true;
-            settings.Save();
-        }
-
+        if (!ConfirmWarningsInteractive()) return;
         ViewModel.StatusMessage = string.Empty;
+        SyncButton.IsEnabled = false;
         bool wrote;
-        if (ViewModel.Mode == LightingProfile.ModeCustom)
-        {
-            wrote = await SyncCustomAsync();
-        }
-        else
-        {
-            var packet = Packets.BuildLedModePacket(ViewModel.Snapshot());
-            wrote = await WriteRgbPacketAsync(packet);
-        }
+        try { wrote = await PushCurrentAsync(); }
+        finally { RefreshConnectivity(); }
 
         if (wrote)
         {
-            ViewModel.MarkSynced();
             ViewModel.StatusMessage = ViewModel.Mode == LightingProfile.ModeCustom
-                ? $"Synced custom lighting · {CountPaintedKeys()} painted key(s) · output brightness {settings.CustomRgbBrightnessScale}/9"
-                : $"Synced: mode={ViewModel.Mode} brightness={ViewModel.Brightness} speed={ViewModel.Speed}";
+                ? $"On the keyboard: {CountPaintedKeys()} coloured key(s) at brightness {ViewModel.Brightness}/9."
+                : $"On the keyboard: {RgbEffectCatalog.FindByCode(ViewModel.Mode)?.DisplayName ?? "effect " + ViewModel.Mode}, brightness {ViewModel.Brightness}/9.";
         }
         else
         {
             ViewModel.StatusMessage = keyboardManager.IsConnected()
-                ? "Sync failed — packet write did not complete."
+                ? "Sync failed: the keyboard didn't take the write. Try again, or unplug and replug it."
                 : "No keyboard connected.";
         }
+    }
+
+    // The one-time warnings before RGB writes (first sync, first per-key
+    // sync, first unverified effect). Returns false if the user backs out.
+    private bool ConfirmWarningsInteractive()
+    {
+        var owner = System.Windows.Window.GetWindow(this);
+        if (!settings.RgbFirstSyncAcknowledged)
+        {
+            if (!BrickWarningDialog.ShowFirstSyncWarning(owner)) return false;
+            settings.RgbFirstSyncAcknowledged = true;
+            settings.Save();
+        }
+        if (ViewModel.Mode == LightingProfile.ModeCustom && !settings.RgbCustomBrickAcknowledged)
+        {
+            if (!BrickWarningDialog.ShowCustomModeWarning(owner)) return false;
+            settings.RgbCustomBrickAcknowledged = true;
+            settings.Save();
+        }
+        if (ViewModel.Mode != LightingProfile.ModeCustom
+            && !RgbEffectCatalog.IsVerifiedSafe(ViewModel.Mode)
+            && !settings.RgbUnverifiedModeAcknowledged)
+        {
+            if (!BrickWarningDialog.ShowUnverifiedModeWarning(owner)) return false;
+            settings.RgbUnverifiedModeAcknowledged = true;
+            settings.Save();
+        }
+        return true;
+    }
+
+    // Live preview never shows a dialog: it only runs once the warnings that
+    // apply to the current effect have been accepted through Sync.
+    private bool WarningsAlreadyAccepted() =>
+        settings.RgbFirstSyncAcknowledged
+        && (ViewModel.Mode != LightingProfile.ModeCustom || settings.RgbCustomBrickAcknowledged)
+        && (ViewModel.Mode == LightingProfile.ModeCustom
+            || RgbEffectCatalog.IsVerifiedSafe(ViewModel.Mode)
+            || settings.RgbUnverifiedModeAcknowledged);
+
+    // Sends the current page state (effect or per-key colours) and marks it
+    // synced on success. Shared by Sync and the live preview.
+    private async Task<bool> PushCurrentAsync()
+    {
+        bool wrote = ViewModel.Mode == LightingProfile.ModeCustom
+            ? await SyncCustomAsync()
+            : await WriteRgbPacketAsync(Packets.BuildLedModePacket(ViewModel.Snapshot()));
+        if (wrote) ViewModel.MarkSynced();
+        return wrote;
+    }
+
+    // ---- Live preview ---------------------------------------------------
+
+    private void OnLiveToggleChanged(object sender, RoutedEventArgs e)
+    {
+        if (suppressSliderWriteback) return;
+        settings.LightingLivePreview = LiveToggle.IsChecked == true;
+        settings.Save();
+        if (settings.LightingLivePreview && ViewModel.IsDirty) ScheduleLivePush();
+    }
+
+    // Called after every user edit (see PersistToProfile / PersistKeyColors-
+    // ToProfile). Never from profile loads, so opening the app or switching
+    // profile writes nothing.
+    private void ScheduleLivePush()
+    {
+        if (LiveToggle?.IsChecked != true || isUltra || !keyboardManager.IsConnected()) return;
+        if (ViewModel.Mode == LightingProfile.ModeCustom && !customAvailable) return;
+        if (!WarningsAlreadyAccepted())
+        {
+            if (!liveAckHintShown)
+            {
+                liveAckHintShown = true;
+                ViewModel.StatusMessage = "Press Sync to keyboard once to confirm. After that, changes show on the keyboard as you make them.";
+            }
+            return;
+        }
+        liveTimer.Stop();
+        liveTimer.Start();
+    }
+
+    private async void OnLiveTimerTick(object? sender, EventArgs e)
+    {
+        liveTimer.Stop();
+        if (livePushInFlight) { livePushPending = true; return; }
+        livePushInFlight = true;
+        try
+        {
+            do
+            {
+                livePushPending = false;
+                if (!ViewModel.IsDirty) break;
+                if (!await PushCurrentAsync())
+                {
+                    ViewModel.StatusMessage = "Live preview couldn't reach the keyboard. Your changes are saved; press Sync to keyboard to try again.";
+                    break;
+                }
+            } while (livePushPending);
+        }
+        finally { livePushInFlight = false; }
     }
 
     // Build the per-key packet batch and fire each frame at the firmware.
@@ -1539,7 +1696,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         var send = new LightingProfile
         {
             Mode       = LightingProfile.ModeCustom,
-            Brightness = settings.CustomRgbBrightnessScale,
+            Brightness = ViewModel.Brightness,
             Speed      = ViewModel.Speed,
             KeyColors  = PaintCanvas.KeyColors ?? Array.Empty<byte>(),
         };
@@ -1661,5 +1818,199 @@ public partial class LightingView : System.Windows.Controls.UserControl
                 return false;
             }
         }).ConfigureAwait(true);
+    }
+    // ---- A75 Ultra (OEM 19F5:FB3E) lighting -----------------------------
+
+    private sealed record UltraSwatch(byte R, byte G, byte B, string Name);
+
+    private void BuildUltraControls()
+    {
+        UltraEffectDropdown.Items.Clear();
+        foreach (var (code, name) in Gen2UltraLighting.Effects)
+            UltraEffectDropdown.Items.Add(new RgbEffectCatalog.Entry(code, name, false, true, true));
+        UltraSwatchHost.Children.Clear();
+        foreach (var p in Palette)
+        {
+            if (p.R == 0x10 && p.G == 0x10 && p.B == 0x10) continue; // "Off" swatch: brightness does that here
+            var btn = new System.Windows.Controls.Button
+            {
+                Background = new SolidColorBrush(Color.FromRgb(p.R, p.G, p.B)),
+                BorderBrush = (Brush)FindResource("DdBorderThin"),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 0, 6, 0),
+                Width = 24, Height = 24,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = p.Name,
+                Template = SwatchTemplate(),
+            };
+            System.Windows.Automation.AutomationProperties.SetName(btn, p.Name);
+            var (r, g, b) = (p.R, p.G, p.B);
+            btn.Click += (_, _) =>
+            {
+                ultraR = r; ultraG = g; ultraB = b;
+                UltraSingleColorToggle.IsChecked = true;
+                RefreshUltraColor();
+            };
+            UltraSwatchHost.Children.Add(btn);
+        }
+        RefreshUltraColor();
+        RefreshUltraTexts();
+    }
+
+    private void RefreshUltraColor()
+    {
+        UltraColorSwatch.Background = new SolidColorBrush(Color.FromRgb(ultraR, ultraG, ultraB));
+        UltraHexInput.Text = $"#{ultraR:X2}{ultraG:X2}{ultraB:X2}";
+    }
+
+    private void RefreshUltraTexts()
+    {
+        UltraBrightnessText.Text = $"{(int)UltraBrightnessSlider.Value} / 9";
+        UltraSpeedText.Text = $"{(int)UltraSpeedSlider.Value} / 5";
+    }
+
+    private void UltraSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (UltraBrightnessText is null || UltraSpeedText is null) return;
+        RefreshUltraTexts();
+    }
+
+    private void UltraHexInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        CommitUltraHex();
+        e.Handled = true;
+    }
+
+    private void UltraHexInput_LostFocus(object sender, RoutedEventArgs e) => CommitUltraHex();
+
+    private void CommitUltraHex()
+    {
+        if (TryParseHexColor(UltraHexInput.Text?.Trim() ?? "", out byte r, out byte g, out byte b))
+        {
+            if (r != ultraR || g != ultraG || b != ultraB) UltraSingleColorToggle.IsChecked = true;
+            ultraR = r; ultraG = g; ultraB = b;
+        }
+        RefreshUltraColor();
+    }
+
+    private void ShowUltra(Gen2UltraLighting.Values v)
+    {
+        // An effect code outside the list gets its own entry so the box
+        // still says what's on the keyboard.
+        var match = UltraEffectDropdown.Items.OfType<RgbEffectCatalog.Entry>().FirstOrDefault(x => x.Code == v.Effect);
+        if (match is null)
+        {
+            match = new RgbEffectCatalog.Entry(v.Effect, $"Unknown effect (code {v.Effect})", false, true, true);
+            UltraEffectDropdown.Items.Add(match);
+        }
+        UltraEffectDropdown.SelectedItem = match;
+        UltraBrightnessSlider.Value = Math.Min(v.Brightness, (byte)Gen2UltraLighting.MaxBrightness);
+        UltraSpeedSlider.Value = Gen2UltraLighting.MaxSpeedRaw + 1 - Math.Min(v.SpeedRaw, (byte)Gen2UltraLighting.MaxSpeedRaw);
+        UltraSingleColorToggle.IsChecked = v.SingleColor;
+        ultraR = v.R; ultraG = v.G; ultraB = v.B;
+        RefreshUltraColor();
+        RefreshUltraTexts();
+    }
+
+    private void SetUltraBusy(bool busy)
+    {
+        UltraApplyButton.IsEnabled = !busy;
+        UltraReadButton.IsEnabled = !busy;
+    }
+
+    private async Task ReadUltraAsync()
+    {
+        if (keyboardManager.KeyboardWithSpecs is not { } kb) return;
+        SetUltraBusy(true);
+        UltraStatus.Text = "Reading from the keyboard…";
+        try
+        {
+            var r = await UltraSync.OnKeyboard(kb, s => Gen2UltraLighting.Read(s),
+                new Gen2UltraLighting.Result(false, null, "The keyboard is busy. Try Read from keyboard again in a moment."));
+            if (r.Now is { } v)
+            {
+                ShowUltra(v);
+                UltraStatus.Text = "Showing what's on the keyboard now.";
+            }
+            else
+            {
+                UltraStatus.Text = r.Message;
+                ultraReadFor = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            DebugLogger.Log($"LightingView ReadUltraAsync: {ex.GetType().Name}: {ex.Message}");
+            UltraStatus.Text = "Couldn't read the lighting from the keyboard.";
+            ultraReadFor = null;
+        }
+        finally { SetUltraBusy(false); }
+    }
+
+    private async void OnUltraReadClicked(object sender, RoutedEventArgs e) => await ReadUltraAsync();
+
+    private async void OnUltraApplyClicked(object sender, RoutedEventArgs e)
+    {
+        if (keyboardManager.KeyboardWithSpecs is not { } kb) return;
+        if (UltraEffectDropdown.SelectedItem is not RgbEffectCatalog.Entry effect)
+        {
+            UltraStatus.Text = "Pick an effect first.";
+            return;
+        }
+        CommitUltraHex();
+        var want = new Gen2UltraLighting.Values(
+            effect.Code,
+            (byte)UltraBrightnessSlider.Value,
+            (byte)(Gen2UltraLighting.MaxSpeedRaw + 1 - (int)UltraSpeedSlider.Value),
+            UltraSingleColorToggle.IsChecked == true,
+            ultraR, ultraG, ultraB);
+        SetUltraBusy(true);
+        UltraStatus.Text = "Saving to the keyboard…";
+        try
+        {
+            var r = await UltraSync.OnKeyboard(kb, s => Gen2UltraLighting.Set(s, want),
+                new Gen2UltraLighting.Result(false, null, "The keyboard is busy. Nothing was changed."));
+            if (r.Now is { } now) ShowUltra(now);
+            UltraStatus.Text = r.Ok ? $"{r.Message} If the keyboard doesn't show {effect.DisplayName}, tell us what it shows instead." : r.Message;
+        }
+        catch (Exception ex)
+        {
+            DebugLogger.Log($"LightingView OnUltraApplyClicked: {ex.GetType().Name}: {ex.Message}");
+            UltraStatus.Text = "Something went wrong talking to the keyboard. Nothing should have changed; please send ultra-learn.log.";
+        }
+        finally { SetUltraBusy(false); }
+    }
+
+    // ---- Dev preview (--lighting-preview) ------------------------------
+
+    // Shows the page with sample state and no keyboard: Custom with a quick
+    // preset painted and WASD selected, or the A75 Ultra card.
+    internal void LoadPreview(bool ultra)
+    {
+        customAvailable = true;
+        suppressSliderWriteback = true;
+        try
+        {
+            ViewModel.Hydrate(new LightingProfile { Mode = LightingProfile.ModeCustom, Brightness = 7, Speed = 5 });
+            BrightnessSlider.Value = ViewModel.Brightness;
+            SpeedSlider.Value = ViewModel.Speed;
+            UpdatePresetRadioFromMode();
+            PaintCanvas.SetKeyColors(new byte[126 * 3]);
+        }
+        finally { suppressSliderWriteback = false; }
+        ApplyQuickPreset("cyberpunk");
+        foreach (var code in ResolveLayoutFlat().Where(k => k.Label is "W" or "A" or "S" or "D").Select(k => k.Code))
+            canvasVm.SelectedKeys.Add(code);
+        RefreshCustomCardVisibility();
+        RefreshValueLabels();
+        RefreshEffectHint();
+        if (ultra)
+        {
+            previewUltra = true;
+            RefreshConnectivity();
+            ShowUltra(new Gen2UltraLighting.Values(4, 7, 2, true, 0x95, 0x75, 0xCD));
+            UltraStatus.Text = "Preview: no keyboard attached, nothing is sent.";
+        }
     }
 }

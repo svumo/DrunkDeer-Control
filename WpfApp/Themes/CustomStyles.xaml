@@ -216,6 +216,57 @@
         <Setter Property="materialDesign:ButtonAssist.CornerRadius" Value="6"/>
     </Style>
 
+    <!-- ===== OUTLINE BUTTON =====
+         Bordered secondary button for grids of actions (lighting presets,
+         toolbar actions): a visible edge and a gap between neighbours so each
+         one reads as its own target. -->
+    <Style x:Key="DdOutlineBtn" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource DdFontSans}"/>
+        <Setter Property="FontSize" Value="{StaticResource DdFsBase}"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="Foreground" Value="{StaticResource DdFg1}"/>
+        <Setter Property="Background" Value="{StaticResource DdSurface2}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource DdBorderMed}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="12,8"/>
+        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource DdRadiusSm}"
+                            Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          RecognizesAccessKey="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource DdSurface3}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource DdAccent}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource DdAccentSoft}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource DdAccentHi}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ===== CHIP TOGGLE =====
          Compact rectangular toggle matching the "Sync now" / "Open log folder"
          button shape — slight rounded corners, not full ovals. Purple when on,

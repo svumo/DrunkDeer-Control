@@ -28,7 +28,7 @@ public partial class Program
         // Dev-only layout previews (--keyboard-debug --layout X) run alongside
         // the app and each other: they never touch a keyboard, so they skip the
         // single-instance lock entirely.
-        bool layoutPreview = args.Contains("--keyboard-debug") && args.Contains("--layout");
+        bool layoutPreview = (args.Contains("--keyboard-debug") && args.Contains("--layout")) || args.Contains("--lighting-preview");
         using var mutex = new Mutex(initiallyOwned: !layoutPreview, layoutPreview ? MutexName + "_LayoutPreview_" + Environment.ProcessId : MutexName, out bool createdNew);
         _singleInstanceMutex = mutex;
         if (layoutPreview) { /* no single-instance handling */ }

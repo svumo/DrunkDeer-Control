@@ -177,6 +177,30 @@ namespace WpfApp
             // same view is embedded inside MainWindow for normal launches.
             // Combine with --no-install-redirect when running a dev build
             // alongside a 1.5+ canonical install.
+            // --lighting-preview [ultra]: the Lighting tab in a bare window with
+            // no keyboard and throwaway settings, for layout review. "ultra"
+            // shows the A75 Ultra card with sample values. Nothing is sent.
+            if (cliArgs.Contains("--lighting-preview"))
+            {
+                var km = new KeyboardManager();
+                km.Unregister();
+                km.KeyboardWithSpecs = null;
+                var view = new Components.Lighting.LightingView(km, new Settings { ReadOnlyPreview = true });
+                view.LoadPreview(cliArgs.Contains("ultra"));
+                var host = new Window
+                {
+                    Title = "Lighting preview",
+                    Width = 1500,
+                    Height = cliArgs.Contains("tall") ? 1700 : 1000,
+                    WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                    Content = view,
+                };
+                host.SetResourceReference(Window.BackgroundProperty, "DdBgBase");
+                host.Closed += (_, _) => Shutdown();
+                host.Show();
+                return;
+            }
+
             if (cliArgs.Contains("--keyboard-debug"))
             {
                 DebugLogger.Log("App.OnStartup: --keyboard-debug set, hosting KeyboardPerformanceView in standalone window");
