@@ -60,9 +60,41 @@ public static class Gen2UltraLighting
 
     public static bool IsKnownEffect(byte code) => Effects.Any(e => e.Code == code);
 
+    // Which bytes hold R, G and B, and which way round the single-colour
+    // flag reads. Defaults follow the SDK map; the in-app colour check
+    // (UltraColourCheckDialog) measures them on the user's keyboard and can
+    // override them. Kept inside the 0x08..0x10 range this class writes.
+    public static int[] ColourBytes { get; private set; } = { RByte, GByte, BByte };
+    public static bool SingleFlagInverted { get; private set; }
+
+    // bytes: "0e,0f,10" style (R, G, B), or empty for the default.
+    public static void Configure(string? bytes, bool singleFlagInverted)
+    {
+        SingleFlagInverted = singleFlagInverted;
+        ColourBytes = ParseColourBytes(bytes) ?? new[] { RByte, GByte, BByte };
+    }
+
+    public static int[]? ParseColourBytes(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        var parts = s.Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length != 3) return null;
+        var o = new int[3];
+        for (int i = 0; i < 3; i++)
+        {
+            if (!int.TryParse(parts[i], System.Globalization.NumberStyles.HexNumber, null, out o[i])) return null;
+            if (o[i] < 0x0D || o[i] > 0x10) return null;
+        }
+        return o.Distinct().Count() == 3 ? o : null;
+    }
+
+    public static string FormatColourBytes(int[] b) => string.Join(',', b.Select(x => x.ToString("x2")));
+
+    private static bool SingleOn(byte flag) => SingleFlagInverted ? flag != 0 : flag == 0;
+
     public static Values Decode(ReadOnlySpan<byte> block) => new(
-        block[EffectByte], block[BrightnessByte], block[SpeedByte], block[SingleColorByte] == 0,
-        block[RByte], block[GByte], block[BByte]);
+        block[EffectByte], block[BrightnessByte], block[SpeedByte], SingleOn(block[SingleColorByte]),
+        block[ColourBytes[0]], block[ColourBytes[1]], block[ColourBytes[2]]);
 
     // A copy of the block with only the lighting bytes this app edits changed.
     public static byte[] Patch(ReadOnlySpan<byte> block, Values v)
@@ -77,9 +109,11 @@ public static class Gen2UltraLighting
         o[EffectByte] = v.Effect;
         o[BrightnessByte] = v.Brightness;
         o[SpeedByte] = v.SpeedRaw;
-        // Turning single colour off keeps whatever non-zero value was there.
-        o[SingleColorByte] = v.SingleColor ? (byte)0 : (block[SingleColorByte] != 0 ? block[SingleColorByte] : (byte)1);
-        o[RByte] = v.R; o[GByte] = v.G; o[BByte] = v.B;
+        // Turning the flag's non-zero state on keeps whatever non-zero value
+        // was there.
+        bool wantNonZero = v.SingleColor == SingleFlagInverted;
+        o[SingleColorByte] = wantNonZero ? (block[SingleColorByte] != 0 ? block[SingleColorByte] : (byte)1) : (byte)0;
+        o[ColourBytes[0]] = v.R; o[ColourBytes[1]] = v.G; o[ColourBytes[2]] = v.B;
         return o;
     }
 
@@ -96,6 +130,32 @@ public static class Gen2UltraLighting
         }
         Gen2KeyTriggerSync.Learn($"LIGHT: read 0x08..0x10 = {Describe(block)}");
         return new(true, Decode(block), "");
+    }
+
+    // Diagnostic (colour check): the raw lighting bytes, 0x08..0x10.
+    public static byte[]? ReadRaw(HidStream stream)
+    {
+        var block = Gen2UltraSettings.Read(stream);
+        if (block is null) { Gen2KeyTriggerSync.Learn("LIGHTCHECK: read failed"); return null; }
+        return block.AsSpan(First, Length).ToArray();
+    }
+
+    // Diagnostic (colour check): sets the given bytes (all inside 0x08..0x10),
+    // with the same readback and restore-on-failure as Set.
+    public static Result WriteRaw(HidStream stream, IReadOnlyDictionary<int, byte> bytes, string what)
+    {
+        foreach (var k in bytes.Keys)
+            if (k < First || k >= First + Length) throw new ArgumentOutOfRangeException(nameof(bytes), $"byte 0x{k:x2} is outside the lighting range");
+        var before = Gen2UltraSettings.Read(stream);
+        if (before is null) return new(false, null, "Couldn't read the keyboard's lighting. Nothing was changed.");
+        var after = before.ToArray();
+        foreach (var (k, v) in bytes) after[k] = v;
+        Gen2KeyTriggerSync.Learn($"LIGHTCHECK {what}: {Describe(before)} -> {Describe(after)}");
+        if (after.AsSpan().SequenceEqual(before)) return new(true, Decode(before), "Already set.");
+        var r = Gen2UltraSettings.WriteChecked(stream, before, after, First, Length, "LIGHTCHECK");
+        return r.Ok
+            ? new(true, Decode(r.Now!), "ok")
+            : new(false, r.Now is null ? null : Decode(r.Now), Gen2UltraSettings.FailMessage(r.Restored));
     }
 
     public static Result Set(HidStream stream, Values v)

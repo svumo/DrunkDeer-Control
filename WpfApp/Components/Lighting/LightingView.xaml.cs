@@ -107,6 +107,8 @@ public partial class LightingView : System.Windows.Controls.UserControl
     {
         this.keyboardManager = keyboardManager;
         this.settings = settings;
+        // A75 Ultra colour wiring saved by the colour check (empty = default).
+        Gen2UltraLighting.Configure(settings.UltraColourBytes, settings.UltraSingleFlagInverted);
         InitializeComponent();
         DataContext = ViewModel;
         if (Environment.GetCommandLineArgs().Contains("--lighting-demo"))
@@ -2209,6 +2211,32 @@ public partial class LightingView : System.Windows.Controls.UserControl
 
     private async void OnUltraReadClicked(object sender, RoutedEventArgs e) => await ReadUltraAsync();
 
+    private async void OnUltraColourCheckClicked(object sender, RoutedEventArgs e)
+    {
+        // Only ever hand the dialog an OEM Ultra: its writes are Ultra
+        // settings-block writes. The dev preview gets no keyboard at all.
+        var kb = previewUltra ? null : keyboardManager.KeyboardWithSpecs;
+        if (!previewUltra && (kb is not { } k || !k.Specs.IsOemGen2 || !k.Specs.IsReadOnly))
+        {
+            UltraStatus.Text = "Plug in the A75 Ultra first.";
+            return;
+        }
+        try
+        {
+            var dlg = new UltraColourCheckDialog(kb, settings) { Owner = Window.GetWindow(this) };
+            dlg.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            DebugLogger.Log($"LightingView colour check: {ex}");
+            UltraStatus.Text = "The colour check couldn't open: " + ex.Message;
+            return;
+        }
+        // The check puts the lighting back, and may have changed how colours
+        // are read: show what's on the keyboard now.
+        await ReadUltraAsync();
+    }
+
     private async void OnUltraApplyClicked(object sender, RoutedEventArgs e)
     {
         if (keyboardManager.KeyboardWithSpecs is not { } kb) return;
@@ -2279,6 +2307,10 @@ public partial class LightingView : System.Windows.Controls.UserControl
             RefreshConnectivity();
             ShowUltra(new Gen2UltraLighting.Values(4, 7, 2, true, 0x95, 0x75, 0xCD));
             UltraStatus.Text = "Preview: no keyboard attached, nothing is sent.";
+            // "colourcheck": also open the colour-check dialog (layout review).
+            if (Environment.GetCommandLineArgs().Contains("colourcheck"))
+                Dispatcher.BeginInvoke(() => OnUltraColourCheckClicked(this, new RoutedEventArgs()),
+                    System.Windows.Threading.DispatcherPriority.Background);
         }
     }
 }

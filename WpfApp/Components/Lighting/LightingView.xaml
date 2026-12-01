@@ -369,6 +369,13 @@
                                     Click="OnUltraReadClicked"
                                     ToolTip="Show what the keyboard is set to now (also written to ultra-learn.log)."
                                     AutomationProperties.Name="Read lighting from the keyboard"/>
+                            <Button x:Name="UltraColourCheckButton"
+                                    Content="Colours look wrong?"
+                                    Style="{DynamicResource DdOutlineBtn}"
+                                    Margin="8,0,0,0"
+                                    Click="OnUltraColourCheckClicked"
+                                    ToolTip="A one-minute check: the keyboard shows a few test colours, you say what you see, and the app works out how your keyboard stores colours."
+                                    AutomationProperties.Name="Check the keyboard's colours"/>
                         </StackPanel>
                         <TextBlock x:Name="UltraStatus"
                                    Margin="0,12,0,0"

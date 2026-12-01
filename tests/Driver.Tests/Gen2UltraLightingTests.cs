@@ -36,6 +36,39 @@ public class Gen2UltraLightingTests
         Assert.Equal(0, Gen2UltraLighting.Patch(b, new(4, 7, 2, true, 0, 0, 0))[0x0C]);
     }
 
+    // The colour check can save a different colour-byte order and flag
+    // polarity; Decode and Patch must follow it. Restores the default after.
+    [Fact]
+    public void Configured_colour_bytes_and_flag_are_used()
+    {
+        try
+        {
+            Gen2UltraLighting.Configure("0f,0e,10", singleFlagInverted: true);
+            var after = Gen2UltraLighting.Patch(Block(), new(8, 9, 2, true, 0xAA, 0xBB, 0xCC));
+            Assert.Equal(0xAA, after[0x0F]); Assert.Equal(0xBB, after[0x0E]); Assert.Equal(0xCC, after[0x10]);
+            Assert.Equal(1, after[0x0C]);                                   // inverted: non-zero = single
+            Assert.Equal(new Gen2UltraLighting.Values(8, 9, 2, true, 0xAA, 0xBB, 0xCC), Gen2UltraLighting.Decode(after));
+            Assert.Equal(0, Gen2UltraLighting.Patch(Block(), new(8, 9, 2, false, 0, 0, 0))[0x0C]);
+        }
+        finally { Gen2UltraLighting.Configure(null, false); }
+    }
+
+    [Theory]
+    [InlineData("0e,0e,10")]   // duplicate
+    [InlineData("0c,0e,10")]   // outside 0x0D..0x10
+    [InlineData("0e,0f")]      // too short
+    [InlineData("zz,0f,10")]
+    public void Bad_colour_byte_settings_fall_back_to_default(string s)
+    {
+        Assert.Null(Gen2UltraLighting.ParseColourBytes(s));
+        try
+        {
+            Gen2UltraLighting.Configure(s, false);
+            Assert.Equal(new[] { 0x0E, 0x0F, 0x10 }, Gen2UltraLighting.ColourBytes);
+        }
+        finally { Gen2UltraLighting.Configure(null, false); }
+    }
+
     [Theory]
     [InlineData(23, 5, 2)]  // unknown effect
     [InlineData(4, 10, 2)]  // brightness above 9

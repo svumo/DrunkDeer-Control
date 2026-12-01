@@ -1,0 +1,116 @@
+<Window x:Class="WpfApp.Components.Lighting.UltraColourCheckDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+        Title="A75 Ultra colour check"
+        Icon="/Resources/drunkdeer-control-logo.ico"
+        Height="560" Width="600"
+        WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        RenderOptions.ClearTypeHint="Enabled"
+        UseLayoutRounding="True">
+
+    <!-- Same chrome as BrickWarningDialog: glass card, draggable header,
+         body, action footer. Dd* tokens only. -->
+    <Border CornerRadius="{StaticResource DdRadiusXl}"
+            BorderBrush="{StaticResource DdBorderMed}" BorderThickness="1"
+            Background="{StaticResource DdBgGlass}" ClipToBounds="True"
+            Effect="{StaticResource DdShadow3}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Background="{StaticResource DdBgHeader}"
+                    CornerRadius="12,12,0,0"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid Margin="14,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <materialDesign:PackIcon Kind="PaletteOutline" Width="18" Height="18"
+                                                 VerticalAlignment="Center" Margin="0,0,10,0"
+                                                 Foreground="{StaticResource DdAccent}"/>
+                        <TextBlock Text="A75 ULTRA COLOUR CHECK"
+                                   FontSize="{StaticResource DdFsBase}" FontWeight="SemiBold"
+                                   Foreground="{StaticResource DdFg2}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button Grid.Column="2" Click="CloseButton_Click"
+                            Style="{StaticResource MaterialDesignToolButton}"
+                            Width="28" Height="28" Padding="0"
+                            Foreground="{StaticResource DdFg3}"
+                            AutomationProperties.Name="Close">
+                        <materialDesign:PackIcon Kind="WindowClose" Width="14" Height="14"/>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1" Margin="24,16,24,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                    <TextBlock x:Name="HeaderTitle" Text="Help fix the Ultra's lighting"
+                               FontSize="{StaticResource DdFsXl}" FontWeight="SemiBold"
+                               Foreground="{StaticResource DdFg1}"/>
+                    <TextBlock x:Name="HeaderSubtitle" TextWrapping="Wrap" Margin="0,6,0,0"
+                               FontSize="{StaticResource DdFsBase}" Foreground="{StaticResource DdFg3}"
+                               Text="Both tests change the keyboard's lighting for a while, then put yours back."/>
+                </StackPanel>
+
+                <Border Grid.Row="1" Style="{StaticResource GlassCard}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock x:Name="TourCode" Visibility="Collapsed" Margin="0,0,0,6"
+                                   FontSize="{StaticResource DdFsXxl}" FontWeight="Bold"
+                                   Foreground="{StaticResource DdFg1}"/>
+                        <TextBlock x:Name="StepText" TextWrapping="Wrap" Margin="0,0,0,12"
+                                   FontSize="{StaticResource DdFsMd}" FontWeight="Medium"
+                                   Foreground="{StaticResource DdFg1}"/>
+                        <WrapPanel x:Name="AnswerHost"/>
+                        <TextBlock x:Name="StatusText" TextWrapping="Wrap" Margin="0,10,0,0"
+                                   FontSize="{StaticResource DdFsSm}" Foreground="{StaticResource DdFg3}"/>
+                        <StackPanel x:Name="NotesPanel" Visibility="Collapsed" Margin="0,12,0,0">
+                            <TextBlock Text="Anything else? For example, which effects look different from the preview."
+                                       TextWrapping="Wrap" Margin="0,0,0,6"
+                                       FontSize="{StaticResource DdFsSm}" Foreground="{StaticResource DdFg3}"/>
+                            <TextBox x:Name="NotesBox" MinHeight="60" TextWrapping="Wrap" AcceptsReturn="True"
+                                     FontSize="{StaticResource DdFsSm}"
+                                     AutomationProperties.Name="Extra notes for the report"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" x:Name="TourButton" Content="Effect tour (to film)"
+                            HorizontalAlignment="Left"
+                            Click="TourButton_Click" Style="{StaticResource GlassSubtleBtn}"
+                            ToolTip="Runs every effect on the keyboard for a few seconds with its code on screen, so a phone video shows what each one really does."/>
+                    <Button Grid.Column="1" x:Name="CancelButton" Content="Cancel"
+                            Click="CancelButton_Click" Style="{StaticResource GlassSubtleBtn}"
+                            Margin="0,0,8,0" IsCancel="True"/>
+                    <Button Grid.Column="2" x:Name="CopyButton" Content="Copy report"
+                            Click="CopyButton_Click" Style="{StaticResource GlassSubtleBtn}"
+                            Margin="0,0,8,0" Visibility="Collapsed"/>
+                    <Button Grid.Column="3" x:Name="PrimaryButton" Content="Start colour check"
+                            Click="PrimaryButton_Click" Style="{StaticResource GlassPillBtn}"/>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

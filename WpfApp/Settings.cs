@@ -46,6 +46,8 @@ public record Settings() : INotifyPropertyChanged
     [JsonIgnore]
     private byte customRgbBrightnessScale = 9;
     private bool lightingLivePreview = true;
+    private string ultraColourBytes = "";
+    private bool ultraSingleFlagInverted;
 
     [JsonIgnore]
     public bool IsDirty { get; set; }
@@ -363,6 +365,20 @@ public record Settings() : INotifyPropertyChanged
     {
         get { return customRgbBrightnessScale; }
         set { SetField(ref customRgbBrightnessScale, value, nameof(CustomRgbBrightnessScale)); }
+    }
+
+    // A75 Ultra colour wiring measured by the in-app colour check ("0e,0f,10"
+    // = R, G, B byte offsets; empty = SDK default). See Gen2UltraLighting.
+    public string UltraColourBytes
+    {
+        get { return ultraColourBytes; }
+        set { SetField(ref ultraColourBytes, value ?? "", nameof(UltraColourBytes)); }
+    }
+
+    public bool UltraSingleFlagInverted
+    {
+        get { return ultraSingleFlagInverted; }
+        set { SetField(ref ultraSingleFlagInverted, value, nameof(UltraSingleFlagInverted)); }
     }
 
     // Lighting tab "Live" toggle: send each edit to the keyboard shortly
