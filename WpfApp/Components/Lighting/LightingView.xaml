@@ -282,6 +282,13 @@
                                   FontSize="{DynamicResource DdFsMd}"
                                   MaxDropDownHeight="360"
                                   AutomationProperties.Name="A75 Ultra lighting effect"/>
+                        <TextBlock x:Name="UltraEffectHint"
+                                   Margin="0,-10,0,18"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed"
+                                   FontFamily="{DynamicResource DdFontSans}"
+                                   FontSize="{DynamicResource DdFsSm}"
+                                   Foreground="{DynamicResource DdFg3}"/>
 
                         <Grid Margin="0,0,0,18">
                             <Grid.ColumnDefinitions>

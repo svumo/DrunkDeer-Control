@@ -229,7 +229,8 @@ internal sealed class LightingEffectSim
     private static bool IsReactive(Fx fx) => fx is Fx.LightByPress or Fx.Ripple or Fx.Laser;
 
     // Off, static and unpreviewable effects don't need a redraw timer.
-    public static bool UltraIsAnimated(byte code) => FromUltraGen2(code) is not (Fx.Off or Fx.Always);
+    public static bool UltraIsAnimated(byte code, bool single) =>
+        !(single && UltraSolidWhenSingle.Contains(code)) && FromUltraGen2(code) is not (Fx.Off or Fx.Always);
 
     // ---- State -----------------------------------------------------------
 
@@ -267,7 +268,20 @@ internal sealed class LightingEffectSim
         Reset();
     }
 
-    public static LightingEffectSim ForUltra(byte code, (byte R, byte G, byte B)? single) => new(FromUltraGen2(code), single);
+    // From the tester's effect-tour video (2026-12-01, ~9 keys visible): with
+    // single colour on, these codes just show the colour, solid and still.
+    private static readonly HashSet<byte> UltraSolidWhenSingle = new() { 0, 2, 3, 6, 7, 8, 9, 10 };
+    // ...and these kept their own colours even with single colour on.
+    private static readonly HashSet<byte> UltraIgnoresColour = new() { 1, 5, 12, 14, 18 };
+
+    public static bool UltraUsesOwnColours(byte code) => UltraIgnoresColour.Contains(code);
+    public static bool UltraSolidInSingle(byte code) => UltraSolidWhenSingle.Contains(code);
+
+    public static LightingEffectSim ForUltra(byte code, (byte R, byte G, byte B)? single)
+    {
+        if (single is not null && UltraSolidWhenSingle.Contains(code)) return new(Fx.Always, single);
+        return new(FromUltraGen2(code), UltraIgnoresColour.Contains(code) ? null : single);
+    }
 
     private void NextPick() { pickIdx = (pickIdx + 1) % Preset.Length; pick = Preset[pickIdx]; }
 

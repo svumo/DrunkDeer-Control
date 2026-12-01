@@ -2122,6 +2122,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
     {
         if (UltraEffectDropdown?.SelectedItem is not RgbEffectCatalog.Entry effect)
         {
+            if (UltraEffectHint is not null) UltraEffectHint.Visibility = Visibility.Collapsed;
             previewTimer.Stop();
             PaintCanvas.SetPreview((_, _, _, _, _) => (0, 0, 0));
             return;
@@ -2129,10 +2130,18 @@ public partial class LightingView : System.Windows.Controls.UserControl
         byte code = effect.Code;
         int speed = (int)UltraSpeedSlider.Value, brightness = (int)UltraBrightnessSlider.Value;
         (byte, byte, byte)? single = UltraSingleColorToggle.IsChecked == true ? (ultraR, ultraG, ultraB) : null;
+        // What a tester's Ultra did with this effect (effect-tour video).
+        string hint = LightingEffectSim.UltraUsesOwnColours(code)
+            ? "This effect uses its own colours on the Ultra: your colour is ignored."
+            : single is not null && LightingEffectSim.UltraSolidInSingle(code)
+            ? "With Single colour on, the Ultra shows this effect as a solid colour, not moving. Turn Single colour off to see it move."
+            : "";
+        UltraEffectHint.Text = hint;
+        UltraEffectHint.Visibility = hint.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         PaintCanvas.SetPreview((lk, _, _, _, _) => LightingEffectPreview.ColorUltra(
             code, lk.KeyIndex, previewClock.Elapsed.TotalSeconds, speed, brightness, single));
         bool onScreen = IsVisible && hostWindow?.WindowState != WindowState.Minimized;
-        if (onScreen && LightingEffectSim.UltraIsAnimated(code)) previewTimer.Start();
+        if (onScreen && LightingEffectSim.UltraIsAnimated(code, single is not null)) previewTimer.Start();
         else previewTimer.Stop();
     }
 
@@ -2305,7 +2314,8 @@ public partial class LightingView : System.Windows.Controls.UserControl
         {
             previewUltra = true;
             RefreshConnectivity();
-            ShowUltra(new Gen2UltraLighting.Values(4, 7, 2, true, 0x95, 0x75, 0xCD));
+            byte ue = effArg is not null && byte.TryParse(effArg[7..], out byte u) ? u : (byte)4;
+            ShowUltra(new Gen2UltraLighting.Values(ue, 7, 2, true, 0x95, 0x75, 0xCD));
             UltraStatus.Text = "Preview: no keyboard attached, nothing is sent.";
             // "colourcheck": also open the colour-check dialog (layout review).
             if (Environment.GetCommandLineArgs().Contains("colourcheck"))
