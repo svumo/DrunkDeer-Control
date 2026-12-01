@@ -109,6 +109,8 @@ public partial class LightingView : System.Windows.Controls.UserControl
         this.settings = settings;
         InitializeComponent();
         DataContext = ViewModel;
+        if (Environment.GetCommandLineArgs().Contains("--lighting-demo"))
+            EffectDemoButton.Visibility = Visibility.Visible;
         ViewModel.PropertyChanged += OnViewModelChanged;
         keyboardManager.ConnectedKeyboardChanged += _ => Dispatcher.Invoke(RefreshConnectivity);
 
@@ -463,10 +465,25 @@ public partial class LightingView : System.Windows.Controls.UserControl
         // own card and none of the profile-based controls.
         UltraCard.Visibility = isUltra ? Visibility.Visible : Visibility.Collapsed;
         PresetCard.Visibility = isUltra ? Visibility.Collapsed : Visibility.Visible;
-        // The on-screen keyboard is only shown for Custom (per-key colours).
-        // Preset effects run on the keyboard itself; the approximate on-screen
-        // preview was unreliable, so presets show just their controls.
-        CustomCard.Visibility = custom && !isUltra ? Visibility.Visible : Visibility.Collapsed;
+        // The on-screen keyboard shows for Custom (per-key colours) and for
+        // preset effects (an animated preview). On the A75 Ultra it is a
+        // preview only: per-key colours are painted on the official site, so
+        // the editing tools are hidden and clicks do nothing.
+        CustomCard.Visibility = Visibility.Visible;
+        var paintTools = isUltra ? Visibility.Collapsed : Visibility.Visible;
+        if (CustomToolbar is not null) CustomToolbar.Visibility = paintTools;
+        if (SelectionStatusBorder is not null) SelectionStatusBorder.Visibility = paintTools;
+        if (PaintToolsGrid is not null) PaintToolsGrid.Visibility = paintTools;
+        if (PaintCanvas is not null) PaintCanvas.IsHitTestVisible = !isUltra;
+        if (isUltra) canvasVm.ClearSelection();
+        if (CustomCardTitle is not null)
+            CustomCardTitle.Text = custom && !isUltra ? "Per-key colours" : "Live preview";
+        if (CustomCardHint is not null)
+            CustomCardHint.Text = isUltra
+                ? "Approximate preview of the effect picked above, before you apply it. Effects are matched by name to other DrunkDeer keyboards, so the Ultra may differ. Press-triggered effects show a pretend key press every couple of seconds."
+                : custom
+                ? "Select keys, then pick a colour: they change as you edit."
+                : "Approximate preview of the effect. Press-triggered effects show a pretend key press every couple of seconds. Painting a key switches to Custom.";
         RefreshPreview();
         var headerButtons = isUltra ? Visibility.Collapsed : Visibility.Visible;
         SyncButton.Visibility = headerButtons;
@@ -582,14 +599,30 @@ public partial class LightingView : System.Windows.Controls.UserControl
         PersistToProfile();
     }
 
-    // The key canvas is only shown for Custom (see RefreshCustomCardVisibility),
-    // so preset effects are no longer previewed on screen. Make sure no
-    // preview is left drawing over the painted colours.
+    // Preset effects (and every effect on the A75 Ultra card) animate on the
+    // key canvas; Custom clears the preview so the painted colours show.
     private void RefreshPreview()
     {
         if (PaintCanvas is null) return;
-        previewTimer.Stop();
-        if (PaintCanvas.IsPreviewing) PaintCanvas.SetPreview(null);
+        if (isUltra && !demoMode.HasValue) { RefreshUltraPreview(); return; }
+        bool preset = demoMode.HasValue || ViewModel.Mode != LightingProfile.ModeCustom;
+        if (!preset)
+        {
+            previewTimer.Stop();
+            if (PaintCanvas.IsPreviewing) PaintCanvas.SetPreview(null);
+            return;
+        }
+        byte mode = demoMode ?? ViewModel.Mode;
+        int speed = demoMode.HasValue ? DemoSpeed : ViewModel.Speed;
+        int brightness = demoMode.HasValue ? DemoBrightness : ViewModel.Brightness;
+        int colourIndex = demoMode.HasValue ? 0 : Math.Min((int)ViewModel.ColourIndex, ColourIndexPalette.Length - 1);
+        int count = Math.Max(1, ResolveLayoutFlat().Count);
+        PaintCanvas.SetPreview((lk, x, y, row, order) => LightingEffectPreview.Color(
+            mode, x, y, row, lk.KeyIndex, order, count,
+            previewClock.Elapsed.TotalSeconds, speed, brightness, colourIndex));
+        bool onScreen = IsVisible && hostWindow?.WindowState != WindowState.Minimized;
+        if (onScreen && LightingEffectPreview.IsAnimated(mode)) previewTimer.Start();
+        else previewTimer.Stop();
     }
 
     private void RefreshEffectHint()
@@ -1803,7 +1836,8 @@ public partial class LightingView : System.Windows.Controls.UserControl
             Mode       = LightingProfile.ModeCustom,
             Brightness = ViewModel.Brightness,
             Speed      = ViewModel.Speed,
-            KeyColors  = PaintCanvas.KeyColors ?? Array.Empty<byte>(),
+            // Screen sRGB -> linear LED drive so the keys match the canvas.
+            KeyColors  = LedColorCorrection.ToLed(PaintCanvas.KeyColors ?? Array.Empty<byte>()),
         };
         var layout = ResolveLayoutFlat();
         int packetCount = ResolveRgbPacketCount();
@@ -1879,6 +1913,102 @@ public partial class LightingView : System.Windows.Controls.UserControl
             if (buf[i] != 0 || buf[i + 1] != 0 || buf[i + 2] != 0) n++;
         }
         return n;
+    }
+
+    // ---- Effect demo (--lighting-demo) ------------------------------------
+    // Steps the keyboard through every preset so one phone video can be
+    // checked against the on-screen preview. Each effect is preceded by a
+    // short black gap so the video splits cleanly, and the times are written
+    // to %LocalAppData%\DrunkDeer Control\lighting-demo.txt. The saved
+    // profile is never changed; the previous lighting is sent back at the end.
+    private const int DemoSpeed = 5, DemoBrightness = 9;
+    private const double DemoGapSec = 1.5, DemoEffectSec = 8, DemoReactiveSec = 12;
+    private byte? demoMode;
+    private bool demoRunning;
+    private System.Threading.CancellationTokenSource? demoCts;
+
+    private static bool IsReactiveDemo(byte code) => code is 5 or 10 or 17;
+
+    private async void OnEffectDemoClicked(object sender, RoutedEventArgs e)
+    {
+        if (demoRunning) { demoCts?.Cancel(); return; }
+        if (!keyboardManager.IsConnected()) { ViewModel.StatusMessage = "Connect your keyboard to run the demo."; return; }
+
+        var owner = System.Windows.Window.GetWindow(this);
+        var effects = RgbEffectCatalog.All.Where(x => x.Code != LightingProfile.ModeOff).ToArray();
+        double total = 3 + effects.Sum(x => DemoGapSec + (IsReactiveDemo(x.Code) ? DemoReactiveSec : DemoEffectSec));
+        var go = System.Windows.MessageBox.Show(owner,
+            $"This plays all {effects.Length} effects on the keyboard, one after another (about {Math.Ceiling(total / 60)} minutes).\n\n" +
+            "Film the keyboard AND this window in the same shot, from the start (keys go dark first) to the end.\n" +
+            "When the title says \"press some keys\", tap a few keys around the board.\n\n" +
+            "Your saved lighting isn't changed and is sent back at the end. Start?",
+            "Effect demo", MessageBoxButton.OKCancel, MessageBoxImage.Information);
+        if (go != MessageBoxResult.OK) return;
+        if (!settings.RgbFirstSyncAcknowledged)
+        {
+            if (!BrickWarningDialog.ShowFirstSyncWarning(owner)) return;
+            settings.RgbFirstSyncAcknowledged = true; settings.Save();
+        }
+        if (!settings.RgbUnverifiedModeAcknowledged)
+        {
+            if (!BrickWarningDialog.ShowUnverifiedModeWarning(owner)) return;
+            settings.RgbUnverifiedModeAcknowledged = true; settings.Save();
+        }
+
+        demoRunning = true;
+        demoCts = new System.Threading.CancellationTokenSource();
+        var ct = demoCts.Token;
+        string oldTitle = HeaderTitle.Text;
+        EffectDemoText.Text = "Stop demo";
+        var log = new System.Text.StringBuilder();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        void Mark(string what) => log.AppendLine($"{clock.Elapsed.TotalSeconds,7:F2}s  {what}");
+
+        async Task<bool> Send(byte code) => await WriteRgbPacketAsync(Packets.BuildLedModePacket(
+            new LightingProfile { Mode = code, Brightness = DemoBrightness, Speed = DemoSpeed, ColourIndex = 0 }));
+
+        await pushLock.WaitAsync();
+        try
+        {
+            log.AppendLine($"DrunkDeer Control effect demo, {DateTime.Now:yyyy-MM-dd HH:mm:ss}, speed {DemoSpeed}, brightness {DemoBrightness}, colour index 0");
+            demoMode = LightingProfile.ModeOff; RefreshPreview();
+            HeaderTitle.Text = "Demo starting: keys go dark";
+            await Send(LightingProfile.ModeOff); Mark("start (off)");
+            await Task.Delay(3000, ct);
+            for (int i = 0; i < effects.Length; i++)
+            {
+                var fx = effects[i];
+                demoMode = LightingProfile.ModeOff; RefreshPreview();
+                await Send(LightingProfile.ModeOff); Mark("gap");
+                await Task.Delay(TimeSpan.FromSeconds(DemoGapSec), ct);
+                bool reactive = IsReactiveDemo(fx.Code);
+                HeaderTitle.Text = $"Demo {i + 1}/{effects.Length} · {fx.DisplayName}" + (reactive ? " · press some keys" : "");
+                demoMode = fx.Code; previewClock.Restart(); RefreshPreview();
+                bool ok = await Send(fx.Code);
+                Mark($"code {fx.Code,2}  {fx.DisplayName}{(ok ? "" : "  (SEND FAILED)")}");
+                await Task.Delay(TimeSpan.FromSeconds(reactive ? DemoReactiveSec : DemoEffectSec), ct);
+            }
+            Mark("end");
+            ViewModel.StatusMessage = "Demo finished. Send me the video and lighting-demo.txt.";
+        }
+        catch (OperationCanceledException) { Mark("stopped by user"); ViewModel.StatusMessage = "Demo stopped."; }
+        finally
+        {
+            pushLock.Release();
+            demoMode = null;
+            demoRunning = false;
+            HeaderTitle.Text = oldTitle;
+            EffectDemoText.Text = "Effect demo";
+            try
+            {
+                string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DrunkDeer Control");
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "lighting-demo.txt"), log.ToString());
+            }
+            catch (System.IO.IOException ex) { DebugLogger.Log($"Effect demo: could not write timeline: {ex.Message}"); }
+            RefreshPreview();
+            await PushCurrentAsync(); // put the user's own lighting back
+        }
     }
 
     private async void OnLightsOffClicked(object sender, RoutedEventArgs e)
@@ -1966,6 +2096,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
     {
         UltraColorSwatch.Background = new SolidColorBrush(Color.FromRgb(ultraR, ultraG, ultraB));
         UltraHexInput.Text = $"#{ultraR:X2}{ultraG:X2}{ultraB:X2}";
+        RefreshPreview();
     }
 
     private void RefreshUltraTexts()
@@ -1978,6 +2109,29 @@ public partial class LightingView : System.Windows.Controls.UserControl
     {
         if (UltraBrightnessText is null || UltraSpeedText is null) return;
         RefreshUltraTexts();
+        RefreshPreview();
+    }
+
+    private void OnUltraPreviewInputChanged(object sender, RoutedEventArgs e) => RefreshPreview();
+
+    // Animates the effect currently picked on the Ultra card (not yet
+    // necessarily applied) with the card's brightness, speed and colour.
+    private void RefreshUltraPreview()
+    {
+        if (UltraEffectDropdown?.SelectedItem is not RgbEffectCatalog.Entry effect)
+        {
+            previewTimer.Stop();
+            PaintCanvas.SetPreview((_, _, _, _, _) => (0, 0, 0));
+            return;
+        }
+        byte code = effect.Code;
+        int speed = (int)UltraSpeedSlider.Value, brightness = (int)UltraBrightnessSlider.Value;
+        (byte, byte, byte)? single = UltraSingleColorToggle.IsChecked == true ? (ultraR, ultraG, ultraB) : null;
+        PaintCanvas.SetPreview((lk, _, _, _, _) => LightingEffectPreview.ColorUltra(
+            code, lk.KeyIndex, previewClock.Elapsed.TotalSeconds, speed, brightness, single));
+        bool onScreen = IsVisible && hostWindow?.WindowState != WindowState.Minimized;
+        if (onScreen && LightingEffectSim.UltraIsAnimated(code)) previewTimer.Start();
+        else previewTimer.Stop();
     }
 
     private void UltraHexInput_KeyDown(object sender, KeyEventArgs e)

@@ -42,27 +42,33 @@ public static class RgbEffectCatalog
     // SupportsColor / SupportsSpeed mirror the JS catalog's `useColourful`
     // and the implicit speed-disabled-for-static-modes convention. UI
     // disables the irrelevant sliders per effect.
+    // Names re-pinned 2026-11-26 straight from the zw table (wire code =
+    // max(0, idx-2)). The previous list had the right codes but names from
+    // a different model's table, so e.g. code 15 was labelled "Heart" while
+    // the keyboard runs Repeat Surfing for it. The A75 Pro has no Heart,
+    // Serpentine, Raindrops or Surf-to-the-right; it has Stars, Surfing down,
+    // Repeat Surfing and Random Fountain instead. SupportsColor = zw usePreset.
     public static readonly Entry[] All =
     [
-        new(0,  "Off",                       true,  false, false),
-        new(1,  "Rotate Marquee",            true,  true,  true),
-        new(2,  "Wave Spectrum",             true,  true,  true),
-        new(3,  "Surf to the right",         false, true,  true),
-        new(4,  "Breath",                    true,  true,  true),
-        new(5,  "Center Surfing",            false, true,  true),
-        new(6,  "Spectrum",                  false, true,  true),
-        new(7,  "Ripple",                    true,  true,  true),
-        new(8,  "Always light",              false, true,  false),
-        new(9,  "Light by press",            false, true,  true),
-        new(10, "Serpentine to the center",  false, true,  true),
-        new(11, "Colorful fountain",         false, true,  true),
-        new(12, "Laser Key",                 false, true,  true),
-        new(13, "Glowing Fish",              false, true,  true),
-        new(14, "Surfing Cross",             false, true,  true),
-        new(15, "Heart",                     false, true,  true),
-        new(16, "Traffic",                   false, true,  true),
-        new(17, "Gluttonous Snake",          false, true,  true),
-        new(18, "Raindrops",                 false, true,  true),
+        new(0,  "Off",                true,  false, false),
+        new(1,  "Rotate Marquee",     true,  false, true),
+        new(2,  "Always light",       true,  true,  false),
+        new(3,  "Spectrum",           false, false, true),
+        new(4,  "Breath",             true,  true,  true),
+        new(5,  "Light by press",     false, true,  true),
+        new(6,  "Stars",              false, false, true),
+        new(7,  "Wave Spectrum",      true,  true,  true),
+        new(8,  "Center Surfing",     false, false, true),
+        new(9,  "Surfing down",       false, false, true),
+        new(10, "Ripple",             false, true,  true),
+        new(11, "Glowing Fish",       false, false, true),
+        new(12, "Colorful fountain",  false, false, true),
+        new(13, "Traffic",            false, false, true),
+        new(14, "Gluttonous Snake",   false, false, true),
+        new(15, "Repeat Surfing",     false, false, true),
+        new(16, "Surfing Cross",      false, false, true),
+        new(17, "Laser Key",          false, true,  true),
+        new(18, "Random Fountain",    false, false, true),
     ];
 
     public static Entry? FindByCode(byte code)

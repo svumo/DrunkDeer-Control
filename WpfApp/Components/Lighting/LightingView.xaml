@@ -53,6 +53,7 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                 <TextBlock Text="RGB LIGHTING" Style="{StaticResource DdLightingLabel}" Margin="0,0,0,4"/>
@@ -99,6 +100,22 @@
                     <TextBlock Text="Live" VerticalAlignment="Center"/>
                 </StackPanel>
             </ToggleButton>
+
+            <!-- Only shown with the lighting-demo launch flag: plays every effect for a video check. -->
+            <Button Grid.Column="5"
+                    x:Name="EffectDemoButton"
+                    Style="{DynamicResource DdOutlineBtn}"
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed"
+                    Click="OnEffectDemoClicked"
+                    ToolTip="Play every effect on the keyboard in turn, for checking against the preview on video."
+                    AutomationProperties.Name="Play every lighting effect in turn">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="PlayCircleOutline" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="EffectDemoText" Text="Effect demo" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
 
             <Button Grid.Column="3"
                     x:Name="LightsOffButton"
@@ -255,6 +272,7 @@
 
                         <TextBlock Text="Effect" Style="{DynamicResource DdLightingLabel}"/>
                         <ComboBox x:Name="UltraEffectDropdown"
+                                  SelectionChanged="OnUltraPreviewInputChanged"
                                   Style="{StaticResource DdComboBoxStyle}"
                                   Width="360" MinHeight="40"
                                   HorizontalAlignment="Left"
@@ -303,6 +321,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Colour" Style="{StaticResource DdLightingRowLabel}"/>
                             <ToggleButton Grid.Column="1" x:Name="UltraSingleColorToggle"
+                                          Click="OnUltraPreviewInputChanged"
                                           Style="{DynamicResource DdChipToggle}"
                                           Content="Single colour"
                                           Margin="0,0,12,0"
@@ -389,7 +408,7 @@
                                            FontSize="{DynamicResource DdFsSm}"
                                            Foreground="{DynamicResource DdFg3}"/>
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel x:Name="CustomToolbar" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button x:Name="UndoBtn" Style="{DynamicResource DdOutlineBtn}" Padding="8,6" Margin="0,0,6,0"
                                         Click="OnUndoClicked" IsEnabled="False"
                                         ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo">
@@ -423,7 +442,7 @@
 
                         <lighting:LightingCanvas x:Name="PaintCanvas" MinHeight="280" Margin="0,0,0,12"/>
 
-                        <Border Margin="0,0,0,16" Padding="10,6"
+                        <Border x:Name="SelectionStatusBorder" Margin="0,0,0,16" Padding="10,6"
                                 Background="{DynamicResource DdSurface1}"
                                 BorderBrush="{DynamicResource DdBorderThin}" BorderThickness="1"
                                 CornerRadius="{DynamicResource DdRadiusSm}">
@@ -435,7 +454,7 @@
                         </Border>
 
                         <!-- Colour panel | Presets panel -->
-                        <Grid>
+                        <Grid x:Name="PaintToolsGrid">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" MinWidth="320"/>
                                 <ColumnDefinition Width="16"/>
