@@ -1374,7 +1374,13 @@ namespace WpfApp
         //     their firmware adds them to the allowlist.
         private void ApplyRgbCapability(Driver.FirmwareCapabilities? caps)
         {
-            bool show = caps is null || caps.SupportsRgb;
+            // The OEM gen-2 A75 Ultra reports SupportsRgb = false so no gen-1
+            // 0xAE lighting packet can reach it, but it has its own lighting
+            // card (settings-block writes, see Gen2UltraLighting) inside the
+            // Lighting tab. Keep the tab for it; LightingView switches to that
+            // card and hides Sync / Live / Lights off.
+            bool oemUltra = KeyboardManager.KeyboardWithSpecs is { } kb && kb.Specs.IsReadOnly && kb.Specs.IsOemGen2;
+            bool show = caps is null || caps.SupportsRgb || oemUltra;
             TopTabLightingBtn.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (!show && settings.ActiveTopTab == TopTab.Lighting)
             {
