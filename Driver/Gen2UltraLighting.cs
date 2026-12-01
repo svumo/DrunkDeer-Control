@@ -51,7 +51,7 @@ public static class Gen2UltraLighting
         (13, "Serpentine (unconfirmed)"),
         (14, "Unknown effect 14"),
         (15, "Light by press"),
-        (16, "Ripple"),
+        (16, "Lights the keys around the one you press"),
         (17, "Beam up and down from the key pressed"),
         (18, "Laser Key"),
         (19, "Stars"),

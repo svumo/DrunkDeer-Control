@@ -25,6 +25,7 @@ public partial class UltraColourCheckDialog : Window
 
     private readonly KeyboardWithSpecs? kb; // null only in the --lighting-preview dev window
     private readonly Settings settings;
+    private readonly byte tourSpeedRaw; // the card's speed, so the tour can be filmed at the speed the user runs
     private byte[]? original;            // 0x08..0x10 before we started
     private bool restored = true;        // nothing to put back yet
     private bool busy;
@@ -50,11 +51,12 @@ public partial class UltraColourCheckDialog : Window
     private int[]? detectedBytes;
     private bool? detectedInverted;
 
-    public UltraColourCheckDialog(KeyboardWithSpecs? kb, Settings settings)
+    public UltraColourCheckDialog(KeyboardWithSpecs? kb, Settings settings, byte tourSpeedRaw = 2)
     {
         InitializeComponent();
         this.kb = kb;
         this.settings = settings;
+        this.tourSpeedRaw = tourSpeedRaw;
         StepText.Text = "Have the keyboard where you can see it, then press Start.";
         Closing += OnClosing;
         StepText.Text = "Two ways to help:\n• Colour check: about a minute, you say what colour the keys show.\n• Effect tour: runs every effect for a few seconds with its code on screen. Film the keyboard and this window together and send us the video.";
@@ -101,7 +103,7 @@ public partial class UltraColourCheckDialog : Window
                 var bytes = new Dictionary<int, byte>
                 {
                     [Gen2UltraLighting.EffectByte] = code, [Gen2UltraLighting.BrightnessByte] = TestBrightness,
-                    [Gen2UltraLighting.SpeedByte] = 2, [Gen2UltraLighting.SingleColorByte] = flag,
+                    [Gen2UltraLighting.SpeedByte] = tourSpeedRaw, [Gen2UltraLighting.SingleColorByte] = flag,
                     [0x0E] = Full, [0x0F] = Full, [0x10] = Full,
                 };
                 TourCode.Text = $"Code {code}";
@@ -109,7 +111,7 @@ public partial class UltraColourCheckDialog : Window
                 StatusText.Text = $"{i + 1} of {steps.Length}";
                 var r = await UltraSync.OnKeyboard(kb!.Value, s => Gen2UltraLighting.WriteRaw(s, bytes, $"tour code {code} single={single}"),
                     new Gen2UltraLighting.Result(false, null, "busy"));
-                string line = $"t={clock.Elapsed.TotalSeconds:F1}s code={code} {name} single={single} {(r.Ok ? "ok" : "FAILED " + r.Message)}";
+                string line = $"t={clock.Elapsed.TotalSeconds:F1}s speedRaw={tourSpeedRaw} code={code} {name} single={single} {(r.Ok ? "ok" : "FAILED " + r.Message)}";
                 tourLog.Add(line);
                 Gen2KeyTriggerSync.Learn("LIGHTCHECK TOUR: " + line);
                 try { await Task.Delay(TourSeconds * 1000, tourCts.Token); } catch (TaskCanceledException) { }

@@ -2136,6 +2136,9 @@ public partial class LightingView : System.Windows.Controls.UserControl
             : single is not null && LightingEffectSim.UltraSolidInSingle(code)
             ? "With Single colour on, the Ultra shows this effect as a solid colour, not moving. Turn Single colour off to see it move."
             : "";
+        // Below speed 5 the Ultra updates its lights only a few times a second.
+        if (speed < 5 && LightingEffectSim.UltraIsAnimated(code, single is not null))
+            hint = (hint.Length > 0 ? hint + " " : "") + "Below speed 5 the Ultra's lights look choppy: the keyboard updates them less often.";
         UltraEffectHint.Text = hint;
         UltraEffectHint.Visibility = hint.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         PaintCanvas.SetPreview((lk, _, _, _, _) => LightingEffectPreview.ColorUltra(
@@ -2232,7 +2235,8 @@ public partial class LightingView : System.Windows.Controls.UserControl
         }
         try
         {
-            var dlg = new UltraColourCheckDialog(kb, settings) { Owner = Window.GetWindow(this) };
+            byte speedRaw = (byte)(Gen2UltraLighting.MaxSpeedRaw + 1 - (int)UltraSpeedSlider.Value);
+            var dlg = new UltraColourCheckDialog(kb, settings, speedRaw) { Owner = Window.GetWindow(this) };
             dlg.ShowDialog();
         }
         catch (Exception ex)
@@ -2268,6 +2272,9 @@ public partial class LightingView : System.Windows.Controls.UserControl
             var r = await UltraSync.OnKeyboard(kb, s => Gen2UltraLighting.Set(s, want),
                 new Gen2UltraLighting.Result(false, null, "The keyboard is busy. Nothing was changed."));
             if (r.Now is { } now) ShowUltra(now);
+            // Start the preview over with the keyboard's new effect, so the two
+            // begin together (they can still drift apart over time).
+            if (r.Ok) { previewClock.Restart(); RefreshPreview(); }
             UltraStatus.Text = r.Ok ? $"{r.Message} If the keyboard doesn't show {effect.DisplayName}, tell us what it shows instead." : r.Message;
         }
         catch (Exception ex)

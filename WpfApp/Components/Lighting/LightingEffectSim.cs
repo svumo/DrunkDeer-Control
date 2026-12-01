@@ -134,7 +134,7 @@ internal sealed class LightingEffectSim
         // A75 Ultra (OEM gen-2) only:
         SurfRight, Serpentine, Heart, Demons, Raindrops,
         // Seen on a tester's A75 Ultra (gen-2), see UltraTable:
-        SurfLeft, SurfUp, CenterOut, SpectrumRev, StillRainbow,
+        SurfLeft, SurfUp, CenterOut, SpectrumRev, StillRainbow, Splash,
     }
 
     // A75 Ultra (OEM gen-2, 19F5:FB3E): what each effect code really does,
@@ -163,7 +163,7 @@ internal sealed class LightingEffectSim
         [13] = (Fx.Serpentine, double.NaN, UltraColour.Follows),// dark in the middle rows for a long while
         [14] = (Fx.Always, double.NaN, UltraColour.Solid),      // unclear; solid in single colour
         [15] = (Fx.LightByPress, double.NaN, UltraColour.Follows),
-        [16] = (Fx.Ripple, double.NaN, UltraColour.Follows),
+        [16] = (Fx.Splash, double.NaN, UltraColour.Follows),     // pressed key + the keys around it, no spreading (tester)
         [17] = (Fx.Laser, double.NaN, UltraColour.Follows),     // beam from the pressed key (vertical on the Ultra)
         [18] = (Fx.Laser, double.NaN, UltraColour.Follows),     // beam along the pressed key's row
         [19] = (Fx.Stars, double.NaN, UltraColour.Follows),     // twinkles
@@ -255,7 +255,7 @@ internal sealed class LightingEffectSim
 
     public static bool IsReactive(byte code) => IsReactive(FromA75Pro(code));
     public static bool UltraIsReactive(byte code) => IsReactive(FromUltraGen2(code));
-    private static bool IsReactive(Fx fx) => fx is Fx.LightByPress or Fx.Ripple or Fx.Laser;
+    private static bool IsReactive(Fx fx) => fx is Fx.LightByPress or Fx.Ripple or Fx.Laser or Fx.Splash;
 
     // Off, static and unpreviewable effects don't need a redraw timer.
     public static bool UltraIsAnimated(byte code, bool single) =>
@@ -404,6 +404,7 @@ internal sealed class LightingEffectSim
             case Fx.CenterOut: CenterOut(); break;
             case Fx.SpectrumRev: SpectrumRev(); break;
             case Fx.StillRainbow: SurfLeft(); break;
+            case Fx.Splash: Splash(); break;
         }
         pressQueue.Clear();
         f++;
@@ -791,6 +792,21 @@ internal sealed class LightingEffectSim
             3 => (0, 255, 255 - k), 4 => (k, 255, 0), _ => (255, 255 - k, 0),
         };
         for (int row = 0; row < 6; row++) foreach (var s in L[row]) Set(s, r, g, b);
+    }
+
+    // Ultra code 16: a press lights that key and the keys around it, which
+    // then fade; nothing spreads further (tester report, 2026-12-01).
+    private void Splash()
+    {
+        for (int i = 0; i < Rgb.Length; i++) Rgb[i] = (byte)Math.Max(0, Rgb[i] - 12);
+        foreach (var p in pressQueue)
+            for (int r = 0; r < 6; r++) for (int c = 0; c < 16; c++)
+                if (P[r][c] == p.Slot)
+                    for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++)
+                    {
+                        int rr = r + dr, cc = c + dc;
+                        if (rr >= 0 && rr < 6 && cc >= 0 && cc < 16 && P[rr][cc] >= 0) SetPick(P[rr][cc]);
+                    }
     }
 
     // Raindrops: no firmware source. Guess: a few random keys flash in the
