@@ -133,26 +133,47 @@ internal sealed class LightingEffectSim
         Cross, Traffic, Fish, Ripple, Snake, RandomFountain, Stars, SurfDown, RepeatSurf,
         // A75 Ultra (OEM gen-2) only:
         SurfRight, Serpentine, Heart, Demons, Raindrops,
+        // Seen on a tester's A75 Ultra (gen-2), see UltraTable:
+        SurfLeft, SurfUp, CenterOut, SpectrumRev, StillRainbow,
     }
 
-    // A75 Ultra (OEM gen-2, 19F5:FB3E) effect codes, in Gen2UltraLighting's
-    // order. Mapped by name: the gen-2 firmware hasn't been disassembled, so
-    // each one borrows the renderer of the same name from the gen-1 Ultra
-    // firmware (renderers.md) or, for effects only the A75 Pro has, the
-    // video-checked A75 Pro model. Raindrops has no source at all and is a
-    // plain guess. Code 0 (per-key colours from the official site) can't be
-    // previewed because the colours live on the keyboard.
-    private static Fx FromUltraGen2(byte code) => code switch
+    // A75 Ultra (OEM gen-2, 19F5:FB3E): what each effect code really does,
+    // from a tester's effect-tour video (2026-12-01; Q/A/Z rows visible, tour
+    // speed = card speed 3). Renderer = closest sim effect; FrameAt3 =
+    // seconds per sim frame at card speed 3, measured from hue change rates
+    // (NaN = not measured, use the firmware model); Colour = what single-colour
+    // mode did: Solid (still single colour), Follows (the motion, in the
+    // single colour) or Ignores (own colours regardless).
+    private enum UltraColour { Solid, Follows, Ignores }
+    private static readonly Dictionary<byte, (Fx Fx, double FrameAt3, UltraColour Colour)> UltraTable = new()
     {
-        1 => Fx.Marquee, 2 => Fx.Surf, 3 => Fx.SurfRight, 4 => Fx.Breath, 5 => Fx.CenterSurf,
-        6 => Fx.Spectrum, 7 => Fx.Ripple, 8 => Fx.Always, 9 => Fx.LightByPress, 10 => Fx.Serpentine,
-        11 => Fx.Laser, 12 => Fx.Fish, 13 => Fx.Cross, 14 => Fx.Heart, 15 => Fx.Traffic,
-        16 => Fx.Snake, 17 => Fx.Raindrops, 18 => Fx.Stars, 19 => Fx.SurfDown, 20 => Fx.RepeatSurf,
-        21 => Fx.RandomFountain, 22 => Fx.Demons, _ => Fx.Off,
+        [0] = (Fx.Off, double.NaN, UltraColour.Solid),          // per-key, colours live on the keyboard
+        [1] = (Fx.SpectrumRev, 0.706 / 22, UltraColour.Ignores),// whole board, hue running backwards
+        [2] = (Fx.SurfLeft, 1.406 / 5, UltraColour.Solid),      // slow rainbow drifting left
+        [3] = (Fx.StillRainbow, 1.406 / 0.7, UltraColour.Solid),// rainbow across the board, barely moving
+        [4] = (Fx.Breath, double.NaN, UltraColour.Follows),
+        [5] = (Fx.Stars, double.NaN, UltraColour.Ignores),      // every key a random colour, changing
+        [6] = (Fx.Surf, 1.406 / 85, UltraColour.Solid),         // fast rainbow to the right
+        [7] = (Fx.SurfUp, 1.406 / 103, UltraColour.Solid),      // rows offset, flowing upwards
+        [8] = (Fx.CenterOut, 1.406 / 34, UltraColour.Solid),    // centre leads, edges follow
+        [9] = (Fx.SurfLeft, 1.406 / 8.3, UltraColour.Solid),
+        [10] = (Fx.Cross, double.NaN, UltraColour.Solid),       // rows disagree; looks like Surfing Cross
+        [11] = (Fx.RepeatSurf, double.NaN, UltraColour.Follows),// sweep, dark gap, sweep
+        [12] = (Fx.Fish, double.NaN, UltraColour.Follows),      // bands swimming along the rows
+        [13] = (Fx.Serpentine, double.NaN, UltraColour.Follows),// dark in the middle rows for a long while
+        [14] = (Fx.Always, double.NaN, UltraColour.Solid),      // unclear; solid in single colour
+        [15] = (Fx.LightByPress, double.NaN, UltraColour.Follows),
+        [16] = (Fx.Ripple, double.NaN, UltraColour.Follows),
+        [17] = (Fx.Laser, double.NaN, UltraColour.Follows),     // beam from the pressed key (vertical on the Ultra)
+        [18] = (Fx.Laser, double.NaN, UltraColour.Follows),     // beam along the pressed key's row
+        [19] = (Fx.Stars, double.NaN, UltraColour.Follows),     // twinkles
+        [20] = (Fx.Raindrops, double.NaN, UltraColour.Follows), // sparse random keys
+        [21] = (Fx.RandomFountain, double.NaN, UltraColour.Follows),
+        [22] = (Fx.Spectrum, 0.706 / 60, UltraColour.Solid),    // whole board, hue running forwards
     };
 
-    // The Ultra's speed slider runs 1 (slow) to 5 (fast); spread it over the
-    // firmware's 0..9 speed tables.
+    private static Fx FromUltraGen2(byte code) => UltraTable.TryGetValue(code, out var u) ? u.Fx : Fx.Off;
+
     private static int UltraSpeed(int ui) => Math.Clamp(ui, 1, 5) * 2 - 1;
 
     private static Fx FromA75Pro(byte code) => code switch
@@ -216,7 +237,15 @@ internal sealed class LightingEffectSim
     public static double FrameSeconds(byte code, int speed) => FrameSeconds(FromA75Pro(code), speed);
 
     // speedUi is the Ultra card's 1..5 slider.
-    public static double UltraFrameSeconds(byte code, int speedUi) => FrameSeconds(FromUltraGen2(code), UltraSpeed(speedUi));
+    public static double UltraFrameSeconds(byte code, int speedUi)
+    {
+        var fx = FromUltraGen2(code);
+        if (!UltraTable.TryGetValue(code, out var u) || double.IsNaN(u.FrameAt3))
+            return FrameSeconds(fx, UltraSpeed(speedUi));
+        // Measured at card speed 3; the firmware table sets the ratio between speeds.
+        var period = Timing(fx).Period;
+        return u.FrameAt3 * (period[UltraSpeed(speedUi)] + 1) / (period[UltraSpeed(3)] + 1);
+    }
 
     private static double FrameSeconds(Fx fx, int speed)
     {
@@ -230,7 +259,7 @@ internal sealed class LightingEffectSim
 
     // Off, static and unpreviewable effects don't need a redraw timer.
     public static bool UltraIsAnimated(byte code, bool single) =>
-        !(single && UltraSolidWhenSingle.Contains(code)) && FromUltraGen2(code) is not (Fx.Off or Fx.Always);
+        !(single && UltraSolidInSingle(code)) && FromUltraGen2(code) is not (Fx.Off or Fx.Always or Fx.StillRainbow);
 
     // ---- State -----------------------------------------------------------
 
@@ -240,6 +269,8 @@ internal sealed class LightingEffectSim
     // presets once per breath (seen on hardware). Reactive effects step per
     // press (firmware colourful flag; not seen on hardware).
     private readonly bool colourful;
+    // Ultra single colour: engine effects show their brightness in pick.
+    private bool mono;
     private int pickIdx;
     private readonly Random rng = new(12345);
     private long f; // frames rendered
@@ -268,19 +299,17 @@ internal sealed class LightingEffectSim
         Reset();
     }
 
-    // From the tester's effect-tour video (2026-12-01, ~9 keys visible): with
-    // single colour on, these codes just show the colour, solid and still.
-    private static readonly HashSet<byte> UltraSolidWhenSingle = new() { 0, 2, 3, 6, 7, 8, 9, 10 };
-    // ...and these kept their own colours even with single colour on.
-    private static readonly HashSet<byte> UltraIgnoresColour = new() { 1, 5, 12, 14, 18 };
-
-    public static bool UltraUsesOwnColours(byte code) => UltraIgnoresColour.Contains(code);
-    public static bool UltraSolidInSingle(byte code) => UltraSolidWhenSingle.Contains(code);
+    public static bool UltraUsesOwnColours(byte code) => UltraTable.TryGetValue(code, out var u) && u.Colour == UltraColour.Ignores;
+    public static bool UltraSolidInSingle(byte code) => UltraTable.TryGetValue(code, out var u) && u.Colour == UltraColour.Solid;
 
     public static LightingEffectSim ForUltra(byte code, (byte R, byte G, byte B)? single)
     {
-        if (single is not null && UltraSolidWhenSingle.Contains(code)) return new(Fx.Always, single);
-        return new(FromUltraGen2(code), UltraIgnoresColour.Contains(code) ? null : single);
+        if (single is not null && UltraSolidInSingle(code)) return new(Fx.Always, single);
+        bool ignores = UltraUsesOwnColours(code);
+        var sim = new LightingEffectSim(FromUltraGen2(code), ignores ? null : single);
+        // Single colour on an effect that follows it: the motion, in that colour.
+        sim.mono = single is not null && !ignores;
+        return sim;
     }
 
     private void NextPick() { pickIdx = (pickIdx + 1) % Preset.Length; pick = Preset[pickIdx]; }
@@ -320,7 +349,8 @@ internal sealed class LightingEffectSim
                 if (er[k] <= 0 && eb[k] <= 0) { er[k] = eb[k] = eg[k] = 0; act[k] = false; Set(k, 0, 0, 0); return true; }
                 break;
         }
-        Set(k, er[k], eg[k], eb[k]);
+        if (mono) { int lvl = Math.Max(er[k], Math.Max(eg[k], eb[k])); Set(k, pick[0] * lvl / 250, pick[1] * lvl / 250, pick[2] * lvl / 250); }
+        else Set(k, er[k], eg[k], eb[k]);
         return false;
     }
 
@@ -369,6 +399,11 @@ internal sealed class LightingEffectSim
             case Fx.Heart: Heart(); break;
             case Fx.Demons: Demons(); break;
             case Fx.Raindrops: Raindrops(); break;
+            case Fx.SurfLeft: SurfLeft(); break;
+            case Fx.SurfUp: SurfUp(); break;
+            case Fx.CenterOut: CenterOut(); break;
+            case Fx.SpectrumRev: SpectrumRev(); break;
+            case Fx.StillRainbow: SurfLeft(); break;
         }
         pressQueue.Clear();
         f++;
@@ -555,7 +590,8 @@ internal sealed class LightingEffectSim
             for (int c = 0; c < L[r].Length; c++)
             {
                 int behind = right ? head - c : c - head;
-                byte[] col = behind >= 0 && behind <= 4 ? Preset[fishA[r] % 6] : behind >= 5 && behind <= 7 ? Preset[fishB[r] % 6] : null!;
+                byte[] col = behind >= 0 && behind <= 4 ? (mono ? pick : Preset[fishA[r] % 6])
+                    : behind >= 5 && behind <= 7 ? (mono ? new[] { (byte)(pick[0] / 3), (byte)(pick[1] / 3), (byte)(pick[2] / 3) } : Preset[fishB[r] % 6]) : null!;
                 if (col is null) Set(L[r][c], 0, 0, 0); else Set(L[r][c], col[0], col[1], col[2]);
             }
             fishPhase[r]++;
@@ -709,6 +745,52 @@ internal sealed class LightingEffectSim
             if (s >= 0 && !act[s]) { demR += dr; demC += dc; Start(s); return; }
         }
         demR = -1; // boxed in: let the trail fade, then respawn
+    }
+
+    // ---- A75 Ultra (gen-2), shapes from the tester's video ---------------------
+
+    // Rainbow across the columns (12 palette steps apart), hue rising to the
+    // right and running forwards, so the pattern drifts left.
+    private void SurfLeft()
+    {
+        for (int c = 0; c < 15; c++)
+        {
+            int col = Pal256(f + 12L * c + 256);
+            for (int r = 0; r < 6; r++) Set(Lg(r, c), col);
+        }
+    }
+
+    // Rows offset (lower rows behind in a backwards hue run): flows upwards.
+    private void SurfUp()
+    {
+        for (int r = 0; r < 6; r++)
+        {
+            int col = Pal256(f + 8L * r, reverse: true);
+            foreach (var s in L[r]) Set(s, col);
+        }
+    }
+
+    // Centre ahead of the edges, hue running backwards: waves spread outwards.
+    private void CenterOut()
+    {
+        for (int r = 0; r < 6; r++)
+            for (int c = 0; c < L[r].Length; c++)
+            {
+                int i = c <= 7 ? c : 15 - c;
+                Set(L[r][c], Pal256(f + 8L * i, reverse: true));
+            }
+    }
+
+    // Whole board, hue walking backwards (red, magenta, blue, cyan, green, yellow).
+    private void SpectrumRev()
+    {
+        int t = (int)(f % 510), seg = t / 85, k = (t % 85) * 3;
+        var (r, g, b) = seg switch
+        {
+            0 => (255, 0, k), 1 => (255 - k, 0, 255), 2 => (0, k, 255),
+            3 => (0, 255, 255 - k), 4 => (k, 255, 0), _ => (255, 255 - k, 0),
+        };
+        for (int row = 0; row < 6; row++) foreach (var s in L[row]) Set(s, r, g, b);
     }
 
     // Raindrops: no firmware source. Guess: a few random keys flash in the

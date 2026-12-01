@@ -267,7 +267,7 @@
                                        FontFamily="{DynamicResource DdFontSans}"
                                        FontSize="{DynamicResource DdFsSm}"
                                        Foreground="{DynamicResource DdFg1}"
-                                       Text="Test feature for the A75 Ultra. Each change is read back from the keyboard and undone if it doesn't stick. The effect names come from another project and haven't been checked on an Ultra yet: if an effect looks different from its name, tell us which. Per-key colours still have to be painted on the official site."/>
+                                       Text="Test feature for the A75 Ultra. Each change is read back from the keyboard and undone if it doesn't stick. The effect names come from filming one tester's Ultra; ones marked (unconfirmed) are best guesses. If an effect looks different from its name, tell us which. Per-key colours still have to be painted on the official site."/>
                         </Border>
 
                         <TextBlock Text="Effect" Style="{DynamicResource DdLightingLabel}"/>

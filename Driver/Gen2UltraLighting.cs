@@ -6,7 +6,7 @@ namespace Driver;
 // same 64-byte FuncBlock as Gen2UltraSettings, bytes 0x08..0x10. Layout from
 // the deerios DrunkDeerSDK KeyboardFuncBlock map (profile_blocks.yaml), whose
 // bytes 0x04 / 0x06 / 0x07 match what we mapped on the tester's Ultra:
-//   0x08 effect          0 = per-key colours, 1.. = presets (SDK order, inferred, unverified)
+//   0x08 effect          0 = per-key colours, 1..22 = presets (identified from video, see Effects)
 //   0x09 brightness      0..9
 //   0x0A speed           0..4, inverted: 0 = fastest
 //   0x0B direction       left alone
@@ -30,32 +30,34 @@ public static class Gen2UltraLighting
 
     public sealed record Result(bool Ok, Values? Now, string Message);
 
-    // Effect codes in the SDK's order. Names match our gen-1 catalog wording.
+    // Effect codes and what each one does on a real A75 Ultra, from a tester's
+    // effect-tour video (2026-12-01). The SDK's names didn't match the codes;
+    // "(unconfirmed)" marks the best guesses.
     public static readonly IReadOnlyList<(byte Code, string Name)> Effects =
     [
         (0, "Per-key colours (set on the official site)"),
-        (1, "Rotate Marquee"),
-        (2, "Wave Spectrum"),
-        (3, "Surf to the right"),
+        (1, "Colour cycle (its own colours)"),
+        (2, "Rainbow, drifting left slowly"),
+        (3, "Rainbow, almost still"),
         (4, "Breath"),
-        (5, "Center Surfing"),
-        (6, "Spectrum"),
-        (7, "Ripple"),
-        (8, "Always light"),
-        (9, "Light by press"),
-        (10, "Serpentine to the center"),
-        (11, "Laser Key"),
+        (5, "Colour sparkle (its own colours)"),
+        (6, "Rainbow wave to the right"),
+        (7, "Rainbow wave upwards"),
+        (8, "Rainbow from the centre out"),
+        (9, "Rainbow wave to the left"),
+        (10, "Surfing Cross (unconfirmed)"),
+        (11, "Repeat Surfing (unconfirmed)"),
         (12, "Glowing Fish"),
-        (13, "Surfing Cross"),
-        (14, "Heart"),
-        (15, "Traffic"),
-        (16, "Gluttonous Snake"),
-        (17, "Raindrops"),
-        (18, "Stars"),
-        (19, "Surfing down"),
-        (20, "Repeat Surfing"),
+        (13, "Serpentine (unconfirmed)"),
+        (14, "Unknown effect 14"),
+        (15, "Light by press"),
+        (16, "Ripple"),
+        (17, "Beam up and down from the key pressed"),
+        (18, "Laser Key"),
+        (19, "Stars"),
+        (20, "Raindrops (unconfirmed)"),
         (21, "Random Fountain"),
-        (22, "Dance of Demons"),
+        (22, "Colour cycle"),
     ];
 
     public static bool IsKnownEffect(byte code) => Effects.Any(e => e.Code == code);

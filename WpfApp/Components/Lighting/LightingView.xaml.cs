@@ -482,7 +482,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
             CustomCardTitle.Text = custom && !isUltra ? "Per-key colours" : "Live preview";
         if (CustomCardHint is not null)
             CustomCardHint.Text = isUltra
-                ? "Approximate preview of the effect picked above, before you apply it. Effects are matched by name to other DrunkDeer keyboards, so the Ultra may differ. Press-triggered effects show a pretend key press every couple of seconds."
+                ? "Approximate preview of the effect picked above, before you apply it, based on filming a real Ultra. Press-triggered effects show a pretend key press every couple of seconds."
                 : custom
                 ? "Select keys, then pick a colour: they change as you edit."
                 : "Approximate preview of the effect. Press-triggered effects show a pretend key press every couple of seconds. Painting a key switches to Custom.";
