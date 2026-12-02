@@ -621,7 +621,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         int colourIndex = demoMode.HasValue ? 0 : Math.Min((int)ViewModel.ColourIndex, ColourIndexPalette.Length - 1);
         int count = Math.Max(1, ResolveLayoutFlat().Count);
         PaintCanvas.SetPreview((lk, x, y, row, order) => LightingEffectPreview.Color(
-            mode, x, y, row, lk.KeyIndex, order, count,
+            mode, x, y, row, lk.Code, lk.KeyIndex, order, count,
             previewClock.Elapsed.TotalSeconds, speed, brightness, colourIndex));
         bool onScreen = IsVisible && hostWindow?.WindowState != WindowState.Minimized;
         if (onScreen && LightingEffectPreview.IsAnimated(mode)) previewTimer.Start();
@@ -1437,13 +1437,13 @@ public partial class LightingView : System.Windows.Controls.UserControl
     private IReadOnlyList<LayoutKey> ResolveLayoutFlat()
     {
         var model = KeyboardLayoutResolver.Resolve(keyboardManager.KeyboardWithSpecs);
-        return KeyboardLayout.VisualFlatFor(model) ?? KeyboardLayout.A75ProFlat;
+        return KeyboardLayout.VisualFlatFor(model) ?? (previewUltra ? KeyboardLayout.A75UltraFlat : KeyboardLayout.A75ProFlat);
     }
 
     private IReadOnlyList<IReadOnlyList<LayoutKey>>? ResolveLayoutRows()
     {
         var model = KeyboardLayoutResolver.Resolve(keyboardManager.KeyboardWithSpecs);
-        return KeyboardLayout.VisualFor(model) ?? KeyboardLayout.A75Pro;
+        return KeyboardLayout.VisualFor(model) ?? (previewUltra ? KeyboardLayout.A75Ultra : KeyboardLayout.A75Pro);
     }
 
     private void ApplyCanvasLayoutForCurrentKeyboard()
@@ -2174,7 +2174,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         UltraEffectHint.Text = hint;
         UltraEffectHint.Visibility = hint.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         PaintCanvas.SetPreview((lk, _, _, _, _) => LightingEffectPreview.ColorUltra(
-            code, lk.KeyIndex, previewClock.Elapsed.TotalSeconds, speed, brightness, single));
+            code, lk.Code, lk.KeyIndex, previewClock.Elapsed.TotalSeconds, speed, brightness, single));
         bool onScreen = IsVisible && hostWindow?.WindowState != WindowState.Minimized;
         if (onScreen && LightingEffectSim.UltraIsAnimated(code, single is not null)) previewTimer.Start();
         else previewTimer.Stop();
@@ -2352,6 +2352,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         if (ultra)
         {
             previewUltra = true;
+            ApplyCanvasLayoutForCurrentKeyboard();
             RefreshConnectivity();
             byte ue = effArg is not null && byte.TryParse(effArg[7..], out byte u) ? u : (byte)4;
             ShowUltra(new Gen2UltraLighting.Values(ue, 7, 2, true, 0x95, 0x75, 0xCD));
