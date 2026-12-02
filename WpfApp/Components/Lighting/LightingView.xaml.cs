@@ -466,6 +466,7 @@ public partial class LightingView : System.Windows.Controls.UserControl
         // The A75 Ultra keeps its lighting on the keyboard, so it gets its
         // own card and none of the profile-based controls.
         UltraCard.Visibility = isUltra ? Visibility.Visible : Visibility.Collapsed;
+        if (!isUltra) UltraColorPopup.IsOpen = false;
         PresetCard.Visibility = isUltra ? Visibility.Collapsed : Visibility.Visible;
         // The on-screen keyboard shows for Custom (per-key colours) and for
         // preset effects (an animated preview). On the A75 Ultra it is a
@@ -2099,6 +2100,37 @@ public partial class LightingView : System.Windows.Controls.UserControl
         UltraColorSwatch.Background = new SolidColorBrush(Color.FromRgb(ultraR, ultraG, ultraB));
         UltraHexInput.Text = $"#{ultraR:X2}{ultraG:X2}{ultraB:X2}";
         RefreshPreview();
+    }
+
+    private bool loadingUltraPicker;
+
+    private void OnUltraColorPickClicked(object sender, RoutedEventArgs e)
+    {
+        // Opening only shows the current colour; it isn't a pick.
+        loadingUltraPicker = true;
+        try { UltraColorPicker.Color = Color.FromRgb(ultraR, ultraG, ultraB); }
+        finally { loadingUltraPicker = false; }
+        UltraColorPopup.IsOpen = true;
+    }
+
+    // Off while open, so the click that dismisses the popup doesn't reopen it.
+    private void OnUltraColorPopupToggled(object? sender, EventArgs e) =>
+        UltraColorPickButton.IsHitTestVisible = !UltraColorPopup.IsOpen;
+
+    private void OnUltraColorPopupKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        UltraColorPopup.IsOpen = false;
+        UltraColorPickButton.Focus();
+        e.Handled = true;
+    }
+
+    private void OnUltraColorPicked(object sender, RoutedPropertyChangedEventArgs<Color> e)
+    {
+        if (loadingUltraPicker) return;
+        (ultraR, ultraG, ultraB) = (e.NewValue.R, e.NewValue.G, e.NewValue.B);
+        UltraSingleColorToggle.IsChecked = true;
+        RefreshUltraColor();
     }
 
     private void RefreshUltraTexts()

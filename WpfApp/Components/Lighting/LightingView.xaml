@@ -335,7 +335,7 @@
                                           VerticalAlignment="Center"
                                           ToolTip="On: the effect uses the colour on the right. Off: the effect's own colours."
                                           AutomationProperties.Name="Use a single colour"/>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <WrapPanel Grid.Column="2" VerticalAlignment="Center">
                                 <Border x:Name="UltraColorSwatch" Width="28" Height="28"
                                         CornerRadius="{DynamicResource DdRadiusSm}"
                                         BorderBrush="{DynamicResource DdBorderMed}" BorderThickness="1"
@@ -354,8 +354,35 @@
                                          LostFocus="UltraHexInput_LostFocus"
                                          KeyDown="UltraHexInput_KeyDown"
                                          AutomationProperties.Name="A75 Ultra colour, hex"/>
-                                <WrapPanel x:Name="UltraSwatchHost" VerticalAlignment="Center"/>
-                            </StackPanel>
+                                <Button x:Name="UltraColorPickButton"
+                                        Style="{DynamicResource DdOutlineBtn}"
+                                        Margin="0,0,12,0"
+                                        Click="OnUltraColorPickClicked"
+                                        AutomationProperties.Name="Open the colour picker">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="PaletteOutline" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Pick colour" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Popup x:Name="UltraColorPopup"
+                                       PlacementTarget="{Binding ElementName=UltraColorPickButton}"
+                                       Placement="Bottom" VerticalOffset="4"
+                                       StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
+                                       Opened="OnUltraColorPopupToggled" Closed="OnUltraColorPopupToggled">
+                                    <Border Padding="12"
+                                            Background="{DynamicResource DdBgGlass}"
+                                            BorderBrush="{DynamicResource DdBorderMed}" BorderThickness="1"
+                                            CornerRadius="{DynamicResource DdRadiusMd}"
+                                            PreviewKeyDown="OnUltraColorPopupKeyDown">
+                                        <materialDesign:ColorPicker x:Name="UltraColorPicker"
+                                                                    Width="260" Height="220"
+                                                                    HueSliderPosition="Bottom"
+                                                                    ColorChanged="OnUltraColorPicked"
+                                                                    AutomationProperties.Name="A75 Ultra colour picker"/>
+                                    </Border>
+                                </Popup>
+                                <WrapPanel x:Name="UltraSwatchHost" VerticalAlignment="Center" Margin="0,6"/>
+                            </WrapPanel>
                         </Grid>
 
                         <StackPanel Orientation="Horizontal">
