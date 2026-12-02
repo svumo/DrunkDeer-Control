@@ -162,16 +162,16 @@ internal sealed partial class LightingEffectSim
         [10] = (Fx.Film, FilmFrame, UltraColour.Follows),// pinwheel
         [11] = (Fx.Film, FilmFrame, UltraColour.Follows),// fills from the bottom row
         [12] = (Fx.Film, FilmFrame, UltraColour.Follows),// bouncing bar
-        [13] = (Fx.Film, FilmFrame, UltraColour.Follows),// unconfirmed, seen once
-        [14] = (Fx.Film, FilmFrame, UltraColour.Solid), // colours spread from the key pressed
+        [13] = (Fx.Film, FilmFrame, UltraColour.Follows),// ripple from the key pressed
+        [14] = (Fx.Film, FilmFrame, UltraColour.Follows),// dark ripple from the key pressed
         [15] = (Fx.Film, FilmFrame, UltraColour.Follows),// Light by press
         [16] = (Fx.Film, FilmFrame, UltraColour.Follows),// keys around the one pressed
-        [17] = (Fx.Film, FilmFrame, UltraColour.Follows),// beam up and down
-        [18] = (Fx.Film, FilmFrame, UltraColour.Follows),// beam along the row
-        [19] = (Fx.Film, FilmFrame, UltraColour.Follows),// Stars
+        [17] = (Fx.Film, FilmFrame, UltraColour.Follows),// patch that grows while held
+        [18] = (Fx.Film, FilmFrame, UltraColour.Follows),// diagonal bands
+        [19] = (Fx.Film, FilmFrame, UltraColour.Follows),// heavy rain
         [20] = (Fx.Film, FilmFrame, UltraColour.Follows),// sparse random keys
         [21] = (Fx.Film, FilmFrame, UltraColour.Follows),// bursts
-        [22] = (Fx.Film, FilmFrame, UltraColour.Follows),// new colour from the centre out
+        [22] = (Fx.Film, FilmFrame, UltraColour.Follows),// fronts from the top and bottom
     };
 
     private static Fx FromUltraGen2(byte code) => UltraTable.TryGetValue(code, out var u) ? u.Fx : Fx.Off;
@@ -255,7 +255,7 @@ internal sealed partial class LightingEffectSim
     }
 
     public static bool IsReactive(byte code) => IsReactive(FromA75Pro(code));
-    public static bool UltraIsReactive(byte code) => code is >= 14 and <= 18;
+    public static bool UltraIsReactive(byte code) => code is >= 13 and <= 17;
     private static bool IsReactive(Fx fx) => fx is Fx.LightByPress or Fx.Ripple or Fx.Laser;
 
     // Off, static and unpreviewable effects don't need a redraw timer.

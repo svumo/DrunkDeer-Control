@@ -5,7 +5,8 @@ namespace WpfApp.Components.Lighting;
 // frame by frame in white and in the effect's own colours. Periods and per-key
 // delays below are those fits. The other rows were capped in the video and
 // follow the same formula; where each key has its own offset (codes 5 and 9)
-// they get made-up ones. Time here is seconds at card speed 3.
+// they get made-up ones. 13, 14, 17, 18, 19 and 22 were also corrected from the
+// tester's description of them. Time here is seconds at card speed 3.
 internal sealed partial class LightingEffectSim
 {
     private const double FilmFrame = 1 / 30.0;
@@ -79,13 +80,17 @@ internal sealed partial class LightingEffectSim
     // Effects that light random keys, or move a head along.
     private void FilmSpawn(double t)
     {
-        // Filmed rates: about 0.5 starts per key per second for 19, 0.04 for 20.
-        double perKey = film switch { 19 => .5, 20 => .04, _ => 0 };
-        if (perKey > 0)
+        // Filmed rate: about 0.04 starts per key per second.
+        if (film == 20)
             for (int r = 0; r < 6; r++)
                 for (int c = 0; c < L[r].Length; c++)
-                    if (rng.NextDouble() < perKey * FilmFrame && !sparks.Any(s => s.R == r && s.C == c && t - s.T < 1.9))
+                    if (rng.NextDouble() < .04 * FilmFrame && !sparks.Any(s => s.R == r && s.C == c && t - s.T < 1.9))
                         sparks.Add(new(r, c, t, rng.Next(12) * 30));
+        // Drops start at the top of a column; about 40% of the keys are lit at a time.
+        if (film == 19)
+            for (int c = 0; c < 15; c++)
+                if (rng.NextDouble() < .5 * FilmFrame && !sparks.Any(s => s.C == c && t - s.T < 1.5))
+                    sparks.Add(new(0, c, t, rng.Next(12) * 30));
         if (film == 21 && (sparks.Count == 0 || t - sparks[^1].T > 2.4))
         {
             int r = rng.Next(6);
@@ -150,10 +155,10 @@ internal sealed partial class LightingEffectSim
             case 12:
                 Lit(slot, barHue[c], Pulse(t, barLit[c], 1.2, .3));
                 break;
-            case 13: // dark for about 5 s, then a quick red sweep (only seen once)
-                Lit(slot, 0, Pulse(t % 6.5, 4.8 + .045 * c, .4, .2));
+            case 13: // a ring of light out from the pressed key
+                FromSparks(slot, t, s => Pulse(t, s.T + .055 * Math.Sqrt((r - s.R) * (r - s.R) + (c - s.C) * (c - s.C)), .3, .25));
                 break;
-            case 14: // a press sends a dark ring out, leaving a rainbow behind it
+            case 14: // a press sends a dark ring out, leaving new colours behind it
                 double hue = 30, lvl = 1;
                 foreach (var s in sparks)
                 {
@@ -168,14 +173,20 @@ internal sealed partial class LightingEffectSim
             case 16: // the pressed key and the keys around it, about a second
                 FromSparks(slot, t, s => Math.Abs(s.R - r) <= 1 && Math.Abs(s.C - c) <= 1 ? Pulse(t, s.T, .9, .15) : 0);
                 break;
-            case 17: // a short beam up and down from the pressed key
-                FromSparks(slot, t, s => s.C == c ? Pulse(t, s.T + .05 * Math.Abs(s.R - r), .3, .1) : 0);
+            case 17: // a patch that grows while the key is held, then shrinks
+                FromSparks(slot, t, s =>
+                {
+                    double since = t - s.T, radius = since < .6 ? Math.Min(3, since / .12) : 3 - (since - .6) / .1;
+                    return Math.Abs(s.R - r) + Math.Abs(s.C - c) <= radius ? 1 : 0;
+                }, s => rainbow - s.Hue);
                 break;
-            case 18: // a beam out along the pressed key's row
-                FromSparks(slot, t, s => s.R == r ? Pulse(t, s.T + .16 * Math.Abs(s.C - c), 1.0, .2) : 0, s => 30 * Math.Abs(s.C - c));
+            case 18: // slanted bands crossing from the top left, about every 3 s
+                double along = t - .16 * c - .58 * r;
+                int band = (int)Math.Floor(along / 3.1);
+                Lit(slot, 25 * c + 30 * r + 200 * band, band < 0 ? 0 : Pulse(along - band * 3.1, 0, 1.0, .2));
                 break;
-            case 19: // twinkles
-                FromSparks(slot, t, s => s.R == r && s.C == c ? Math.Min((t - s.T) / .2, Pulse(t, s.T, .9, .4)) : 0);
+            case 19: // heavy rain: long drops running down the columns
+                FromSparks(slot, t, s => s.C == c ? Pulse(t, s.T + .15 * r, 1.1, .2) : 0);
                 break;
             case 20: // a few random keys, lit a good while each
                 FromSparks(slot, t, s => s.R == r && s.C == c ? Pulse(t, s.T, 1.75, .1) : 0);
@@ -187,11 +198,17 @@ internal sealed partial class LightingEffectSim
                     return d <= 2 ? Pulse(t, s.T + .4 * d, 1.8, .1) : 0;
                 });
                 break;
-            case 22: // a new colour spreads from the centre every 1.5 s
-                double pass = t - .1 * (Math.Abs(c - 6.5) + Math.Abs(r - 1));
-                int n = (int)Math.Floor(pass / 1.5);
-                double level = n < 0 ? 0 : mono && n > 0 && pass - n * 1.5 < .12 ? .6 : 1;
-                Lit(slot, (n % 5) switch { 1 => 120, 2 => 190, 3 => 240, 4 => 290, _ => 0 }, level);
+            case 22: // new colours come in turn from the top centre and the bottom centre
+                double reach = .1 * Math.Abs(c - 6.5), latest = double.MinValue;
+                int arrived = 0;
+                for (int k = 0; k <= 2 * (int)(t / 1.5) + 1; k++)
+                {
+                    double front = k / 2 * 1.5 + (k % 2 == 0 ? .1 * r : .9 + .1 * (5 - r)) + reach;
+                    if (front <= t) { arrived++; latest = Math.Max(latest, front); }
+                }
+                int[] hues = { 0, 30, 105, 150, 190, 225, 270, 315 };
+                // In single colour only the dark edge of each front shows.
+                Lit(slot, hues[Math.Max(0, arrived - 1) % 8], arrived == 0 ? 0 : mono && arrived > 1 && t - latest < .15 ? .35 : 1);
                 break;
         }
     }
